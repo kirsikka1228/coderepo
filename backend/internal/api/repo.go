@@ -1,0 +1,122 @@
+package api
+
+import (
+	"net/http"
+	"strconv"
+
+	"gitua/internal/service"
+	"gitua/pkg/response"
+
+	"github.com/gin-gonic/gin"
+)
+
+type RepoHandler struct {
+	repoService service.RepoService
+}
+
+// CreateRepoHandler 🛡️ 安全网关：创建物理裸仓库
+func (h *RepoHandler) CreateRepoHandler(c *gin.Context) {
+	currentUserID := c.MustGet("current_user_id").(uint)
+
+	var req service.CreateRepoReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "请求参数校验不通过: "+err.Error())
+		return
+	}
+
+	req.OwnerID = currentUserID
+
+	repo, err := h.repoService.CreateRepository(c.Request.Context(), req)
+	if err != nil {
+		if err.Error() == "409 Conflict: 您旗下已存在同名的代码仓库" {
+			response.Fail(c, http.StatusConflict, err.Error())
+			return
+		}
+		response.Fail(c, http.StatusInternalServerError, "创建代码仓库失败: "+err.Error())
+		return
+	}
+
+	response.Success(c, repo)
+}
+
+// GetBranchesHandler 🌿 提取指定代码仓库的所有分支列表
+func (h *RepoHandler) GetBranchesHandler(c *gin.Context) {
+	// 1. 从 URL 路径参数中提取仓库 ID (例如: /repositories/:id/branches)
+	repoIDStr := c.Param("id")
+	repoID, err := strconv.ParseUint(repoIDStr, 10, 64)
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "不合法的仓库 ID 参数")
+		return
+	}
+
+	// 2. 调用服务层进行底层 Git 引用流式解析
+	branches, err := h.repoService.GetRepositoryBranches(c.Request.Context(), uint(repoID))
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, "获取分支列表失败: "+err.Error())
+		return
+	}
+
+	response.Success(c, branches)
+}
+
+// GetCommitsHandler 🌲 按分支名分页提取 Commit 提交历史树
+func (h *RepoHandler) GetCommitsHandler(c *gin.Context) {
+	repoIDStr := c.Param("id")
+	repoID, err := strconv.ParseUint(repoIDStr, 10, 64)
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "不合法的仓库 ID 参数")
+		return
+	}
+
+	// 1. 从 Query 参数中捞取分支锚定符与分页控制符
+	branchName := c.Query("branch") // 可空，为空时服务层会自动锚定 HEAD 分支
+	pageStr := c.DefaultQuery("page", "1")
+	pageSizeStr := c.DefaultQuery("page_size", "10")
+
+	page, _ := strconv.Atoi(pageStr)
+	pageSize, _ := strconv.Atoi(pageSizeStr)
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 100 {
+		pageSize = 10
+	}
+
+	// 2. 投递下游服务层流式分页裁剪器
+	commits, err := h.repoService.GetRepositoryCommits(c.Request.Context(), uint(repoID), branchName, page, pageSize)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, "获取提交历史失败: "+err.Error())
+		return
+	}
+
+	response.Success(c, commits)
+}
+
+// GetRepoDiffHandler ⚙️ 核心网关：计算并吐出行级补丁数据流
+func (h *RepoHandler) GetRepoDiffHandler(c *gin.Context) {
+	repoIDStr := c.Param("id")
+	repoID, err := strconv.ParseUint(repoIDStr, 10, 64)
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "不合法的仓库 ID 参数")
+		return
+	}
+
+	// 1. 抓取 Query 传入的两个对比哈希锚点
+	fromHash := c.Query("from")
+	toHash := c.Query("to")
+
+	if fromHash == "" || toHash == "" {
+		response.Fail(c, http.StatusBadRequest, "请求失败：必须指定 from 和 to 的 Commit Hash 进行差异比对")
+		return
+	}
+
+	// 2. 执行核心 Diff 算法
+	diffData, err := h.repoService.GetRepositoryDiff(c.Request.Context(), uint(repoID), fromHash, toHash)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, "比对代码差异失败: "+err.Error())
+		return
+	}
+
+	// 3. 返回结构化补丁，供前端 Monaco Diff 渲染器直接消费
+	response.Success(c, diffData)
+}

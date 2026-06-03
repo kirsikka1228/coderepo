@@ -1,0 +1,116 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"gitua/internal/config"
+	"gitua/internal/model"
+	"gitua/internal/repository"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
+)
+
+type AuthService struct{}
+
+// RegisterReq 用户注册请求入参
+type RegisterReq struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=6,max=32"`
+	Nickname string `json:"nickname" binding:"required,min=2,max=50"`
+}
+
+// LoginReq 用户登录请求入参
+type LoginReq struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+// LoginResp 登录成功返回的脱敏资料与 Token
+type LoginResp struct {
+	Token string     `json:"token"`
+	User  model.User `json:"user"`
+}
+
+// CustomClaims JWT 载荷自定义声明
+type CustomClaims struct {
+	UserID uint `json:"user_id"`
+	jwt.RegisteredClaims
+}
+
+// Register 处理用户注册逻辑
+func (s *AuthService) Register(ctx context.Context, req RegisterReq) error {
+	// 1. 检查邮箱是否已被占用
+	var existUser model.User
+	err := repository.DB.WithContext(ctx).Where("email = ?", req.Email).First(&existUser).Error
+	if err == nil {
+		return errors.New("该邮箱已被注册")
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	// 2. 🎯 安全底线：使用 bcrypt 对明文密码进行加密 (Cost 推荐 10-12 兼顾安全与性能)
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return errors.New("密码加密失败")
+	}
+
+	// 3. 构建用户实体落库 (严格对齐你的 user.go 模型字段)
+	newUser := model.User{
+		Email:        req.Email,
+		PasswordHash: string(hashedPassword),
+		Nickname:     req.Nickname,
+	}
+
+	if err := repository.DB.WithContext(ctx).Create(&newUser).Error; err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// Login 处理用户登录并签发 JWT Token
+func (s *AuthService) Login(ctx context.Context, req LoginReq) (*LoginResp, error) {
+	// 1. 根据邮箱检索用户
+	var user model.User
+	err := repository.DB.WithContext(ctx).Where("email = ?", req.Email).First(&user).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("用户不存在或密码错误")
+		}
+		return nil, err
+	}
+
+	// 2. 🎯 安全防线：比对密文哈希与输入的明文密码是否一致
+	err = bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password))
+	if err != nil {
+		return nil, errors.New("用户不存在或密码错误")
+	}
+
+	// 3. 🚀 签发 JWT 无状态凭证
+	jwtCfg := config.GlobalConfig.JWT
+	claims := CustomClaims{
+		UserID: user.ID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Duration(jwtCfg.ExpireHours) * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			NotBefore: jwt.NewNumericDate(time.Now()),
+			Issuer:    "gitua-auth",
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signedToken, err := token.SignedString([]byte(jwtCfg.Secret))
+	if err != nil {
+		return nil, errors.New("生成身份令牌失败")
+	}
+
+	return &LoginResp{
+		Token: signedToken,
+		User:  user,
+	}, nil
+}

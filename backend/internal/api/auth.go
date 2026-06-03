@@ -1,0 +1,48 @@
+package api
+
+import (
+	"net/http"
+
+	"gitua/internal/service"
+	"gitua/pkg/response"
+
+	"github.com/gin-gonic/gin"
+)
+
+type AuthHandler struct {
+	authService service.AuthService
+}
+
+// RegisterHandler 处理用户注册
+func (h *AuthHandler) RegisterHandler(c *gin.Context) {
+	var req service.RegisterReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "请求参数校验不通过: "+err.Error())
+		return
+	}
+
+	err := h.authService.Register(c.Request.Context(), req)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.Success(c, gin.H{"status": "user registered successfully"})
+}
+
+// LoginHandler 处理用户登录
+func (h *AuthHandler) LoginHandler(c *gin.Context) {
+	var req service.LoginReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "请求参数校验不通过: "+err.Error())
+		return
+	}
+
+	resp, err := h.authService.Login(c.Request.Context(), req)
+	if err != nil {
+		response.Fail(c, http.StatusUnauthorized, err.Error())
+		return
+	}
+
+	response.Success(c, resp)
+}

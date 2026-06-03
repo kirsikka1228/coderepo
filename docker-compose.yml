@@ -1,0 +1,46 @@
+services:
+  # 1. PostgreSQL 核心关系型数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: gitua-postgres
+    environment:
+      POSTGRES_USER: gitua_user
+      POSTGRES_PASSWORD: gitua_password123
+      POSTGRES_DB: gitua_db
+      TZ: Asia/Shanghai
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: always
+
+  # 2. Redis 缓存与 Asynq 队列引擎
+  redis:
+    image: redis:7-alpine
+    container_name: gitua-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: always
+
+  # 3. MinIO 对象存储（优化了标签，更易拉取）
+  minio:
+    image: minio/minio:latest
+    container_name: gitua-minio
+    ports:
+      - "9000:9000"       # API 端口
+      - "9001:9001"       # 管理后台网页端口
+    environment:
+      MINIO_ROOT_USER: minio_admin
+      MINIO_ROOT_PASSWORD: minio_password123
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    restart: always
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
