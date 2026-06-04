@@ -56,6 +56,7 @@ func InitDB() *gorm.DB {
 		&model.MergeRequest{},
 		&model.Release{},
 		&model.Webhook{},
+		&model.UserSSHKey{},
 	)
 	if err != nil {
 		log.Fatalf("❌ 数据库表结构迁移失败: %v", err)

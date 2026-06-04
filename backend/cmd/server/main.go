@@ -32,6 +32,7 @@ func main() {
 	memberHandler := &api.MemberHandler{}
 	mrHandler := &api.MRHandler{}
 	autoHandler := api.NewAutomationHandler()
+	sshKeyHandler := &api.SSHKeyHandler{}
 
 	v1 := r.Group("/api/v1")
 	{
@@ -93,6 +94,14 @@ func main() {
 			repoGroup.POST("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.AddWebhookHandler)
 			// 审计列表查看：管理员级别审计 (maintainer)
 			repoGroup.GET("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.ListWebhooksHandler)
+		}
+
+		userProtectedGroup := v1.Group("/users")
+		userProtectedGroup.Use(middleware.JWTAuthMiddleware())
+		{
+			// 多租户下的 SSH 凭证全自动自服务管理网关
+			userProtectedGroup.POST("/ssh_keys", sshKeyHandler.AddSSHKeyHandler)
+			userProtectedGroup.GET("/ssh_keys", sshKeyHandler.ListSSHKeysHandler)
 		}
 	}
 
