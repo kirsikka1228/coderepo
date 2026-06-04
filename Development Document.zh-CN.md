@@ -200,15 +200,50 @@ gitua/
 ├── backend/                  # Go 后端项目根目录
 │   ├── cmd/                  # 程序的编译入口
 │   │   └── server/           # main.go 所在位置
+│   │   │   └── main.go
 │   ├── configs/              # 配置文件模板 (YAML/JSON)
+│   │   │   └── config.yaml
+│   ├── data/
 │   ├── internal/             # 私有应用及库代码（包含各类单元测试与打桩）
 │   │   ├── api/              # 控制器层 (Handlers)，包含集成测试
+│   │   │   ├── auth.go
+│   │   │   ├── automation.go
+│   │   │   ├── file.go
+│   │   │   ├── member.go
+│   │   │   ├── mr.go
+│   │   │   ├── repo.go
+│   │   │   └── ssh_key.go
+│   │   ├── config/
+│   │   │   └── config.go
 │   │   ├── middleware/       # Gin 中间件
+│   │   │   ├── auth.go
+│   │   │   └── rbac.go
 │   │   ├── model/            # 数据库 GORM 映射实体对象
+│   │   │   ├── file_metadata.go
+│   │   │   ├── mr.go
+│   │   │   ├── release.go
+│   │   │   ├── repository.go
+│   │   │   ├── ssh_key.go
+│   │   │   ├── user.go
+│   │   │   └── webhook.go
 │   │   ├── repository/       # 数据访问层 (DAO)，包含 sqlmock 测试
+│   │   │   ├── db.go
+│   │   │   └── minio.go
 │   │   └── service/          # 核心业务逻辑层，包含 GoMock 测试
+│   │   │   ├── auth.go
+│   │   │   ├── event_bus.go
+│   │   │   ├── file.go
+│   │   │   ├── member.go
+│   │   │   ├── mr.go
+│   │   │   ├── release.go
+│   │   │   ├── repo.go
+│   │   │   ├── ssh_key.go
+│   │   │   └── webhook.go
 │   ├── pkg/                  # 可复用的公共库代码
+│   │   └── response/ 
+│   │   │   │   └── response.go
 │   ├── go.mod                # 依赖管理
+│   ├── go.sum
 │   └── Dockerfile            # 后端服务构建脚本
 ├── frontend/                 # TypeScript 前端项目根目录
 │   ├── public/               # 静态资源
