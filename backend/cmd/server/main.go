@@ -6,6 +6,7 @@ import (
 	"gitua/internal/config"
 	"gitua/internal/middleware"
 	"gitua/internal/repository"
+	"gitua/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -18,6 +19,8 @@ func main() {
 	_ = repository.InitDB()
 	_ = repository.InitMinio()
 
+	service.InitEventBus()
+
 	// 2. 初始化 Gin 引擎
 	gin.SetMode(gin.DebugMode)
 	r := gin.Default()
@@ -28,6 +31,7 @@ func main() {
 	repoHandler := &api.RepoHandler{}
 	memberHandler := &api.MemberHandler{}
 	mrHandler := &api.MRHandler{}
+	autoHandler := api.NewAutomationHandler()
 
 	v1 := r.Group("/api/v1")
 	{
@@ -77,6 +81,18 @@ func main() {
 			// 🔒 D. 敏感分支保护高级配置入口
 			// 加锁/设置分支保护规则：严控管理，唯有管理员 (maintainer) 及以上才能越权配置
 			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
+
+			// 🌟 1. Release 版本里程碑控制链路
+			// 创建版本发布：属于破坏性出厂定义，最低要求管理员 (maintainer) 级别
+			repoGroup.POST("/:id/releases", middleware.RequireRepoRole("maintainer"), autoHandler.CreateReleaseHandler)
+			// 列表查看：对团队全员开放 (reporter 以上权限)
+			repoGroup.GET("/:id/releases", middleware.RequireRepoRole("reporter"), autoHandler.ListReleasesHandler)
+
+			// 🌟 2. Webhook 外呼与持续集成联动控制链路
+			// 注册 Webhook 钩子：涉及敏感地址外呼，仅限管理员 (maintainer) 及以上进行越权操作
+			repoGroup.POST("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.AddWebhookHandler)
+			// 审计列表查看：管理员级别审计 (maintainer)
+			repoGroup.GET("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.ListWebhooksHandler)
 		}
 	}
 
