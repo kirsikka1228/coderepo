@@ -25,8 +25,9 @@ func main() {
 	// 3. 初始化各层 Handler 实体
 	fileHandler := &api.FileHandler{}
 	authHandler := &api.AuthHandler{}
-	repoHandler := &api.RepoHandler{}     // Sprint 2: Git 核心解析层
-	memberHandler := &api.MemberHandler{} // Sprint 3: 多租户协作管理层
+	repoHandler := &api.RepoHandler{}
+	memberHandler := &api.MemberHandler{}
+	mrHandler := &api.MRHandler{}
 
 	v1 := r.Group("/api/v1")
 	{
@@ -54,16 +55,28 @@ func main() {
 			repoGroup.POST("", repoHandler.CreateRepoHandler)
 
 			// 🔒 以下接口加入 RequireRepoRole 动态拦截大闸
-			// A. 查看分支、Commit 历史、代码 Diff：属于读操作，最低门槛要求 developer 角色
+			// A. 查看分支、Commit 历史、代码 Diff：最低门槛要求 developer 角色
 			repoGroup.GET("/:id/branches", middleware.RequireRepoRole("developer"), repoHandler.GetBranchesHandler)
 			repoGroup.GET("/:id/commits", middleware.RequireRepoRole("developer"), repoHandler.GetCommitsHandler)
 			repoGroup.GET("/:id/diff", middleware.RequireRepoRole("developer"), repoHandler.GetRepoDiffHandler)
 
 			// B. 协作团队管理
-			// 拉取成员列表：只要是团队内部成员（最低 reporter）即可查看
 			repoGroup.GET("/:id/members", middleware.RequireRepoRole("reporter"), memberHandler.ListMembersHandler)
-			// 邀请/添加成员：属于高阶写操作，必须是管理员及以上（最低 maintainer）才能授权
 			repoGroup.POST("/:id/members", middleware.RequireRepoRole("maintainer"), memberHandler.AddMemberHandler)
+
+			// 🌿 C. 合并请求（MR）状态机看板流转
+			// 发起合并请求：最低要求成员为开发人员级别 (developer)
+			repoGroup.POST("/:id/merge_requests", middleware.RequireRepoRole("developer"), mrHandler.CreateMRHandler)
+			// 拉取 MR 看板列表：内部协同人员即可读取 (developer)
+			repoGroup.GET("/:id/merge_requests", middleware.RequireRepoRole("developer"), mrHandler.ListMRsHandler)
+			// 追溯特定 MR 详情与原子 Diff 树：代码审查的核心支撑 (developer)
+			repoGroup.GET("/:id/merge_requests/:mr_id", middleware.RequireRepoRole("developer"), mrHandler.GetMRDetailHandler)
+			// 触发物理状态机合并：最低门槛同样交给业务层判定分支保护，此处中间件拦截 developer 以上
+			repoGroup.POST("/:id/merge_requests/:mr_id/merge", middleware.RequireRepoRole("developer"), mrHandler.MergeExecutionHandler)
+
+			// 🔒 D. 敏感分支保护高级配置入口
+			// 加锁/设置分支保护规则：严控管理，唯有管理员 (maintainer) 及以上才能越权配置
+			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
 		}
 	}
 
