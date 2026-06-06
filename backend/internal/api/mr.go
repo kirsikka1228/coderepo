@@ -1,17 +1,35 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
+	"gitua/internal/model"
 	"gitua/internal/service"
 	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
 )
 
+// MRServiceInterface 🎯 契约接口：完全解耦控制层与物理层
+type MRServiceInterface interface {
+	CreateMergeRequest(ctx context.Context, repoID uint, req service.CreateMRReq) (*model.MergeRequest, error)
+	GetMergeRequestList(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error)
+	GetMergeRequestDetail(ctx context.Context, repoID uint, mrID uint) (*service.MRDetailResp, error)
+	MergeMR(ctx context.Context, repoID uint, mrID uint, userID uint) error // 🎯 修正：对齐真实的业务方法名
+	UpsertBranchProtection(ctx context.Context, repoID uint, req service.SetProtectionReq) error
+}
+
 type MRHandler struct {
-	mrService service.MRService
+	mrService MRServiceInterface
+}
+
+// NewMRHandler 🚀 构造函数
+func NewMRHandler(svc MRServiceInterface) *MRHandler {
+	return &MRHandler{
+		mrService: svc,
+	}
 }
 
 // CreateMRHandler 🚀 创建合并请求网关
@@ -42,8 +60,8 @@ func (h *MRHandler) CreateMRHandler(c *gin.Context) {
 	response.Success(c, mr)
 }
 
-// MergeExecutionHandler 💥 触发状态机合并履约网关
-func (h *MRHandler) MergeExecutionHandler(c *gin.Context) {
+// MergeMRHandler ⚖️ 执行代码分支原子合并网关
+func (h *MRHandler) MergeMRHandler(c *gin.Context) {
 	repoIDStr := c.Param("id")
 	repoID, err := strconv.ParseUint(repoIDStr, 10, 64)
 	if err != nil {
@@ -61,16 +79,18 @@ func (h *MRHandler) MergeExecutionHandler(c *gin.Context) {
 	userIDVal, _ := c.Get("current_user_id")
 	currentUserID := userIDVal.(uint)
 
-	if err := h.mrService.HandleMergeExecution(c.Request.Context(), uint(repoID), uint(mrID), currentUserID); err != nil {
+	// 🎯 修正：调用真实的 MergeMR
+	err = h.mrService.MergeMR(c.Request.Context(), uint(repoID), uint(mrID), currentUserID)
+	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	response.Success(c, "代码已流式快进合并，状态机成功完结")
+	response.Success(c, gin.H{"msg": "分支代码已成功原子化合并并封存"})
 }
 
-// ListMRsHandler 📋 获取合并请求列表网关
-func (h *MRHandler) ListMRsHandler(c *gin.Context) {
+// GetMRListHandler 📜 条件式流式检索合并请求列表网关
+func (h *MRHandler) GetMRListHandler(c *gin.Context) {
 	repoIDStr := c.Param("id")
 	repoID, err := strconv.ParseUint(repoIDStr, 10, 64)
 	if err != nil {
@@ -78,14 +98,14 @@ func (h *MRHandler) ListMRsHandler(c *gin.Context) {
 		return
 	}
 
-	status := c.Query("status") // open, merged, closed
+	status := c.DefaultQuery("status", "open")
 	pageStr := c.DefaultQuery("page", "1")
 	pageSizeStr := c.DefaultQuery("page_size", "10")
 
 	page, _ := strconv.Atoi(pageStr)
 	pageSize, _ := strconv.Atoi(pageSizeStr)
 
-	mrs, err := h.mrService.ListMergeRequests(c.Request.Context(), uint(repoID), status, page, pageSize)
+	mrs, err := h.mrService.GetMergeRequestList(c.Request.Context(), uint(repoID), status, page, pageSize)
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, err.Error())
 		return
@@ -134,10 +154,11 @@ func (h *MRHandler) SetProtectionHandler(c *gin.Context) {
 		return
 	}
 
-	if err := h.mrService.UpsertBranchProtection(c.Request.Context(), uint(repoID), req); err != nil {
+	err = h.mrService.UpsertBranchProtection(c.Request.Context(), uint(repoID), req)
+	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	response.Success(c, "分支保护规则已成功应用并加锁")
+	response.Success(c, gin.H{"msg": "分支保护配置已成功更迭"})
 }

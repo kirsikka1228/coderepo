@@ -1,28 +1,50 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
+	"gitua/internal/model"
 	"gitua/internal/service"
 	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
 )
 
-type AutomationHandler struct {
-	releaseService service.ReleaseService
-	webhookService service.WebhookService
+// ReleaseServiceInterface 🎯 契约定义：隔离 Release 物理 Git 操作
+type ReleaseServiceInterface interface {
+	CreateRelease(ctx context.Context, repoID uint, req service.CreateReleaseReq) (*model.Release, error)
+	ListReleases(ctx context.Context, repoID uint, page, pageSize int) ([]model.Release, error)
 }
 
-func NewAutomationHandler() *AutomationHandler {
-	return &AutomationHandler{}
+// WebhookServiceInterface 🎯 契约定义：隔离 Webhook 持久化操作
+type WebhookServiceInterface interface {
+	AddWebhook(ctx context.Context, repoID uint, req service.CreateWebhookReq) (*model.Webhook, error)
+	ListWebhooks(ctx context.Context, repoID uint) ([]model.Webhook, error)
+}
+
+type AutomationHandler struct {
+	releaseService ReleaseServiceInterface // ✨ 核心防线：改用接口类型，支持 Mock 插桩
+	webhookService WebhookServiceInterface // ✨ 核心防线：改用接口类型，支持 Mock 插桩
+}
+
+// NewAutomationHandler 🚀 工业级标准构造函数
+func NewAutomationHandler(relSvc ReleaseServiceInterface, hookSvc WebhookServiceInterface) *AutomationHandler {
+	return &AutomationHandler{
+		releaseService: relSvc,
+		webhookService: hookSvc,
+	}
 }
 
 // CreateReleaseHandler 🚀 发布核心版本网关
 func (h *AutomationHandler) CreateReleaseHandler(c *gin.Context) {
 	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
-	userIDVal, _ := c.Get("current_user_id")
+	userIDVal, exists := c.Get("current_user_id")
+	if !exists {
+		response.Fail(c, http.StatusUnauthorized, "未登录或非法的用户上下文")
+		return
+	}
 
 	var req service.CreateReleaseReq
 	if err := c.ShouldBindJSON(&req); err != nil {

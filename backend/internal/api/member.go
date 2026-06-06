@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 
@@ -10,8 +11,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// MemberServiceInterface 🎯 契约定义：解耦控制层与具体的业务逻辑层
+type MemberServiceInterface interface {
+	AddMember(ctx context.Context, repoID uint, req service.AddMemberReq) error
+	ListMembers(ctx context.Context, repoID uint) ([]service.MemberResp, error) // 假设 service 对应的返回结构体为 MemberResp，请根据实际 service 文件里的命名微调
+}
+
 type MemberHandler struct {
-	memberService service.MemberService
+	memberService MemberServiceInterface // ✨ 核心防线：改用接口类型，支持 Mock 插桩
+}
+
+// NewMemberHandler 🚀 工业级标准构造函数
+func NewMemberHandler(svc MemberServiceInterface) *MemberHandler {
+	return &MemberHandler{
+		memberService: svc,
+	}
 }
 
 // AddMemberHandler 🛡️ 添加仓库协同成员网关
