@@ -206,16 +206,20 @@ gitua/
 │   ├── data/
 │   ├── internal/             # 私有应用及库代码（包含各类单元测试与打桩）
 │   │   ├── api/              # 控制器层 (Handlers)，包含集成测试
+│   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
 │   │   │   ├── automation.go
+│   │   │   ├── file_test.go
 │   │   │   ├── file.go
 │   │   │   ├── member.go
 │   │   │   ├── mr.go
+│   │   │   ├── repo_test.go
 │   │   │   ├── repo.go
 │   │   │   └── ssh_key.go
 │   │   ├── config/
 │   │   │   └── config.go
 │   │   ├── middleware/       # Gin 中间件
+│   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
 │   │   │   └── rbac.go
 │   │   ├── model/            # 数据库 GORM 映射实体对象
@@ -230,12 +234,15 @@ gitua/
 │   │   │   ├── db.go
 │   │   │   └── minio.go
 │   │   └── service/          # 核心业务逻辑层，包含 GoMock 测试
+│   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
 │   │   │   ├── event_bus.go
+│   │   │   ├── file_test.go
 │   │   │   ├── file.go
 │   │   │   ├── member.go
 │   │   │   ├── mr.go
 │   │   │   ├── release.go
+│   │   │   ├── repo_test.go
 │   │   │   ├── repo.go
 │   │   │   ├── ssh_key.go
 │   │   │   └── webhook.go
@@ -245,6 +252,11 @@ gitua/
 │   ├── go.mod                # 依赖管理
 │   ├── go.sum
 │   └── Dockerfile            # 后端服务构建脚本
+│   ├── test/                     # 系统级/跨端集成测试与测试脚本（新添加）
+│   │   ├── integration/          # 端到端 (E2E) 核心业务流完整闭环测试
+│   │   │   └── file_upload_e2e_test.go
+│   │   ├── mock/                 # 全局静态 Mock 数据与第三方服务（如外部 Webhook）模拟配置
+│   │   └── scripts/              # 自动化测试运行、环境调配及覆盖率报告收集脚本
 ├── frontend/                 # TypeScript 前端项目根目录
 │   ├── public/               # 静态资源
 │   ├── src/
@@ -257,10 +269,6 @@ gitua/
 │   │   ├── store/            # 全局状态管理及状态测试
 │   │   └── utils/            # 工具函数及单元测试 (Vitest/静态检查)
 │   └── package.json          # 依赖管理
-├── test/                     # 系统级/跨端集成测试与测试脚本（新添加）
-│   ├── integration/          # 端到端 (E2E) 核心业务流完整闭环测试
-│   ├── mock/                 # 全局静态 Mock 数据与第三方服务（如外部 Webhook）模拟配置
-│   └── scripts/              # 自动化测试运行、环境调配及覆盖率报告收集脚本
 ├── docker-compose.yml        # 容器编排文件，一键启动后端依赖服务栈
 └── .gitignore                # Git 忽略配置
 ```

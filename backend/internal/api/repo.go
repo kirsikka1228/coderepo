@@ -1,17 +1,34 @@
 package api
 
 import (
+	"context" // ✨ 确保引入 context 包
 	"net/http"
 	"strconv"
 
+	"gitua/internal/model" // ✨ 引入 model 包用于接收真实实体
 	"gitua/internal/service"
 	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
 )
 
+// RepoServiceInterface 🎯 契约由使用者定义：让 Service 隐式实现接口，实现单测完美解耦
+type RepoServiceInterface interface {
+	CreateRepository(ctx context.Context, req service.CreateRepoReq) (*model.Repository, error)
+	GetRepositoryBranches(ctx context.Context, repoID uint) ([]service.BranchResp, error)
+	GetRepositoryCommits(ctx context.Context, repoID uint, branchName string, page, pageSize int) ([]service.CommitResp, error)
+	GetRepositoryDiff(ctx context.Context, repoID uint, fromHashStr, toHashStr string) ([]service.DiffFileResp, error)
+}
+
 type RepoHandler struct {
-	repoService service.RepoService
+	repoService RepoServiceInterface // ✨ 核心防线：这里改用刚刚定义的接口，不再锁定具体 struct
+}
+
+// NewRepoHandler 🚀 工业级标准构造函数：支持生产环境传入真实 struct 指针，测试环境传入 Mock 对象
+func NewRepoHandler(svc RepoServiceInterface) *RepoHandler {
+	return &RepoHandler{
+		repoService: svc,
+	}
 }
 
 // CreateRepoHandler 🛡️ 安全网关：创建物理裸仓库
