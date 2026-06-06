@@ -208,19 +208,24 @@ gitua/
 │   │   ├── api/              # 控制器层 (Handlers)，包含集成测试
 │   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
+│   │   │   ├── automation_test.go
 │   │   │   ├── automation.go
 │   │   │   ├── file_test.go
 │   │   │   ├── file.go
+│   │   │   ├── member_test.go
 │   │   │   ├── member.go
+│   │   │   ├── mr_test.go
 │   │   │   ├── mr.go
 │   │   │   ├── repo_test.go
 │   │   │   ├── repo.go
+│   │   │   ├── ssh_key_test.go
 │   │   │   └── ssh_key.go
 │   │   ├── config/
 │   │   │   └── config.go
 │   │   ├── middleware/       # Gin 中间件
 │   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
+│   │   │   ├── rabc_test.go
 │   │   │   └── rbac.go
 │   │   ├── model/            # 数据库 GORM 映射实体对象
 │   │   │   ├── file_metadata.go
@@ -236,6 +241,7 @@ gitua/
 │   │   └── service/          # 核心业务逻辑层，包含 GoMock 测试
 │   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
+│   │   │   ├── automation_test.go
 │   │   │   ├── event_bus.go
 │   │   │   ├── file_test.go
 │   │   │   ├── file.go
