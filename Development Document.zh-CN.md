@@ -225,7 +225,7 @@ gitua/
 │   │   ├── middleware/       # Gin 中间件
 │   │   │   ├── auth_test.go
 │   │   │   ├── auth.go
-│   │   │   ├── rabc_test.go
+│   │   │   ├── rbac_test.go
 │   │   │   └── rbac.go
 │   │   ├── model/            # 数据库 GORM 映射实体对象
 │   │   │   ├── file_metadata.go
@@ -260,7 +260,12 @@ gitua/
 │   └── Dockerfile            # 后端服务构建脚本
 │   ├── test/                     # 系统级/跨端集成测试与测试脚本（新添加）
 │   │   ├── integration/          # 端到端 (E2E) 核心业务流完整闭环测试
-│   │   │   └── file_upload_e2e_test.go
+│   │   │   ├── auth_rbac_e2e_test.go
+│   │   │   ├── file_upload_e2e_test.go
+│   │   │   ├── middleware_router_e2e_test.go
+│   │   │   ├── repository_browser_e2e_test.go
+│   │   │   ├── repository_git_e2e_test.go
+│   │   │   └── repository_mr_e2e_test.go
 │   │   ├── mock/                 # 全局静态 Mock 数据与第三方服务（如外部 Webhook）模拟配置
 │   │   └── scripts/              # 自动化测试运行、环境调配及覆盖率报告收集脚本
 ├── frontend/                 # TypeScript 前端项目根目录

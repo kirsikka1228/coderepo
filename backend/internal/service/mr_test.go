@@ -71,7 +71,7 @@ func TestMRService_HandleMergeExecution_RepoMismatch(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "merge_requests"`)).WillReturnRows(mrRows)
 
 	// 故意传入 repoID = 100 制造冲突
-	err := svc.HandleMergeExecution(context.Background(), 100, 5, 42)
+	err := svc.MergeMR(context.Background(), 100, 5, 42)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "安全预检失败：请求上下文与单据所属仓库不匹配") // 完美对齐源码
@@ -89,7 +89,7 @@ func TestMRService_HandleMergeExecution_StatusConflict(t *testing.T) {
 		AddRow(uint(5), time.Now(), time.Now(), nil, uint(100), "merged")
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "merge_requests"`)).WillReturnRows(mrRows)
 
-	err := svc.HandleMergeExecution(context.Background(), 100, 5, 42)
+	err := svc.MergeMR(context.Background(), 100, 5, 42)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "状态机冲突：当前合并请求状态为 'merged'") // 完美对齐源码
@@ -117,7 +117,7 @@ func TestMRService_HandleMergeExecution_BranchProtection_Denied(t *testing.T) {
 		AddRow(uint(1), time.Now(), time.Now(), nil, uint(100), uint(42), "developer")
 	mock.ExpectQuery(regexp.QuoteMeta(`SELECT * FROM "repository_members"`)).WillReturnRows(memberRows)
 
-	err := svc.HandleMergeExecution(context.Background(), 100, 5, 42)
+	err := svc.MergeMR(context.Background(), 100, 5, 42)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "分支保护拦截：目标分支 'master' 已启动安全保护") // 完美对齐源码

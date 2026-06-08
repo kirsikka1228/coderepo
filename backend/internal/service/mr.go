@@ -92,7 +92,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 }
 
 // HandleMergeExecution 💥 核心合并履约引擎：分支保护拦截与裸仓库引用指针平移
-func (s *MRService) HandleMergeExecution(ctx context.Context, repoID, mrID, userID uint) error {
+func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) error {
 	var mr model.MergeRequest
 	if err := repository.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
 		return errors.New("未找到指定的合并请求记录")
@@ -157,7 +157,7 @@ func (s *MRService) HandleMergeExecution(ctx context.Context, repoID, mrID, user
 }
 
 // ListMergeRequests 📋 核心业务：多租户下的 MR 条件分页看板列表
-func (s *MRService) ListMergeRequests(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error) {
+func (s *MRService) GetMergeRequestList(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error) {
 	var mrs []model.MergeRequest
 	db := repository.DB.WithContext(ctx).Where("repository_id = ?", repoID)
 

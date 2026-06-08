@@ -1,0 +1,91 @@
+package api
+
+import (
+	"gitua/internal/middleware"
+	"gitua/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// RouterConfig 强类型包装所有路由初始化所需的外部 Service 契约依赖
+type RouterConfig struct {
+	AuthSvc    service.AuthService
+	FileSvc    service.FileService
+	RepoSvc    RepoServiceInterface    // 对齐 repo.go 接口
+	MemberSvc  MemberServiceInterface  // 对齐 member.go 接口
+	MRSvc      MRServiceInterface      // 对齐 mr.go 接口
+	ReleaseSvc ReleaseServiceInterface // 对齐 automation.go 接口
+	WebhookSvc WebhookServiceInterface // 对齐 automation.go 接口
+	SSHKeySvc  SSHKeyServiceInterface  // 对齐 ssh_key.go 接口
+}
+
+// SetupRouter 统一装配生命周期与中间件网络
+func SetupRouter(cfg RouterConfig) *gin.Engine {
+	gin.SetMode(gin.DebugMode)
+	r := gin.Default()
+
+	// 通过构造器显式注入，杜绝 nil 隐患
+	authHandler := &AuthHandler{authService: cfg.AuthSvc}
+	fileHandler := &FileHandler{fileService: cfg.FileSvc}
+	repoHandler := NewRepoHandler(cfg.RepoSvc)
+	memberHandler := NewMemberHandler(cfg.MemberSvc)
+	mrHandler := NewMRHandler(cfg.MRSvc)
+	autoHandler := NewAutomationHandler(cfg.ReleaseSvc, cfg.WebhookSvc)
+	sshKeyHandler := NewSSHKeyHandler(cfg.SSHKeySvc)
+
+	v1 := r.Group("/api/v1")
+	{
+		// 🔓 A. 开放接口：登录与注册
+		authGroup := v1.Group("/auth")
+		{
+			authGroup.POST("/register", authHandler.RegisterHandler)
+			authGroup.POST("/login", authHandler.LoginHandler)
+		}
+
+		// 🔐 B. 登录认证沙箱
+		repoGroup := v1.Group("/repositories")
+		repoGroup.Use(middleware.JWTAuthMiddleware())
+		{
+			// 创建仓库
+			repoGroup.POST("", repoHandler.CreateRepoHandler)
+
+			// 🛡️ C. 租户隔离核心沙箱（只挂载你源码中真实存在的 Handler 方法）
+
+			// Repo 相关（对齐 repo.go 真实方法名）
+			repoGroup.GET("/:id/branches", middleware.RequireRepoRole("reporter"), repoHandler.GetBranchesHandler)
+			repoGroup.GET("/:id/commits", middleware.RequireRepoRole("reporter"), repoHandler.GetCommitsHandler)
+			repoGroup.GET("/:id/diff", middleware.RequireRepoRole("reporter"), repoHandler.GetRepoDiffHandler)
+
+			// 成员管理相关（对齐 member.go 真实方法名）
+			repoGroup.GET("/:id/members", middleware.RequireRepoRole("reporter"), memberHandler.ListMembersHandler)
+			repoGroup.POST("/:id/members", middleware.RequireRepoRole("maintainer"), memberHandler.AddMemberHandler)
+
+			// MR 相关（对齐 mr.go 真实方法名，移除了不存在的 Merge 路由）
+			repoGroup.POST("/:id/mrs", middleware.RequireRepoRole("developer"), mrHandler.CreateMRHandler)
+			repoGroup.GET("/:id/mrs", middleware.RequireRepoRole("reporter"), mrHandler.GetMRListHandler)
+			repoGroup.GET("/:id/mrs/:mr_id", middleware.RequireRepoRole("reporter"), mrHandler.GetMRDetailHandler)
+			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
+
+			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
+			repoGroup.POST("/:id/files/init", middleware.RequireRepoRole("developer"), fileHandler.InitUploadHandler)
+			repoGroup.POST("/:id/files/chunk", middleware.RequireRepoRole("developer"), fileHandler.UploadPartHandler)
+			repoGroup.POST("/:id/files/complete", middleware.RequireRepoRole("developer"), fileHandler.CompleteUploadHandler)
+
+			// 自动化相关（对齐 automation.go 真实方法名）
+			repoGroup.POST("/:id/releases", middleware.RequireRepoRole("maintainer"), autoHandler.CreateReleaseHandler)
+			repoGroup.GET("/:id/releases", middleware.RequireRepoRole("reporter"), autoHandler.ListReleasesHandler)
+			repoGroup.POST("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.AddWebhookHandler)
+			repoGroup.GET("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.ListWebhooksHandler)
+		}
+
+		// 🔑 D. 用户自服务专区（受 JWT 保护，对齐 ssh_key.go 真实方法名）
+		userProtectedGroup := v1.Group("/users")
+		userProtectedGroup.Use(middleware.JWTAuthMiddleware())
+		{
+			userProtectedGroup.POST("/ssh_keys", sshKeyHandler.AddSSHKeyHandler)
+			userProtectedGroup.GET("/ssh_keys", sshKeyHandler.ListSSHKeysHandler)
+		}
+	}
+
+	return r
+}

@@ -185,8 +185,8 @@ func TestE2E_MR_BranchProtection_And_Diff_Status(t *testing.T) {
 	})
 
 	t.Run("低权限开发者直接合并触发高压拦截", func(t *testing.T) {
-		// 调用真实业务层的核心处理引擎 HandleMergeExecution
-		err := mrService.HandleMergeExecution(ctx, testRepoID, targetMRID, testUserID)
+		// 调用真实业务层的核心处理引擎 MergeMR
+		err := mrService.MergeMR(ctx, testRepoID, targetMRID, testUserID)
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "分支保护拦截")
 	})
@@ -198,7 +198,7 @@ func TestE2E_MR_BranchProtection_And_Diff_Status(t *testing.T) {
 			Update("role", "maintainer")
 
 		// 再次触发真实业务层核心处理引擎
-		err := mrService.HandleMergeExecution(ctx, testRepoID, targetMRID, testUserID)
+		err := mrService.MergeMR(ctx, testRepoID, targetMRID, testUserID)
 		assert.NoError(t, err)
 
 		// 断言状态机变迁：合并请求状态成功变更为 merged
