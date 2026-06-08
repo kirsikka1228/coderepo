@@ -73,11 +73,11 @@ func main() {
 			// 发起合并请求：最低要求成员为开发人员级别 (developer)
 			repoGroup.POST("/:id/merge_requests", middleware.RequireRepoRole("developer"), mrHandler.CreateMRHandler)
 			// 拉取 MR 看板列表：内部协同人员即可读取 (developer)
-			repoGroup.GET("/:id/merge_requests", middleware.RequireRepoRole("developer"), mrHandler.ListMRsHandler)
+			repoGroup.GET("/:id/merge_requests", middleware.RequireRepoRole("developer"), mrHandler.GetMRListHandler)
 			// 追溯特定 MR 详情与原子 Diff 树：代码审查的核心支撑 (developer)
 			repoGroup.GET("/:id/merge_requests/:mr_id", middleware.RequireRepoRole("developer"), mrHandler.GetMRDetailHandler)
 			// 触发物理状态机合并：最低门槛同样交给业务层判定分支保护，此处中间件拦截 developer 以上
-			repoGroup.POST("/:id/merge_requests/:mr_id/merge", middleware.RequireRepoRole("developer"), mrHandler.MergeExecutionHandler)
+			repoGroup.POST("/:id/merge_requests/:mr_id/merge", middleware.RequireRepoRole("developer"), mrHandler.MergeMRHandler)
 
 			// 🔒 D. 敏感分支保护高级配置入口
 			// 加锁/设置分支保护规则：严控管理，唯有管理员 (maintainer) 及以上才能越权配置
