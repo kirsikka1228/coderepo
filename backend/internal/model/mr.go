@@ -26,7 +26,8 @@ type MergeRequest struct {
 	Description  string         `gorm:"type:text" json:"description"`
 	SourceBranch string         `gorm:"type:varchar(100);not null" json:"source_branch"`              // 源分支
 	TargetBranch string         `gorm:"type:varchar(100);not null" json:"target_branch"`              // 目标分支
-	Status       string         `gorm:"type:varchar(20);not null;default:'open';index" json:"status"` // 状态机状态: open / merged / closed
+	Status       string         `gorm:"type:varchar(20);not null;default:'open';index" json:"status"`
+	HasConflicts bool           `gorm:"type:boolean;not null;default:false" json:"has_conflicts"` // 状态机状态: open / merged / closed
 	CreatedAt    time.Time      `json:"created_at"`
 	UpdatedAt    time.Time      `json:"updated_at"`
 	DeletedAt    gorm.DeletedAt `gorm:"index" json:"-"`

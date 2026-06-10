@@ -256,3 +256,78 @@ func (s *MRService) UpsertBranchProtection(ctx context.Context, repoID uint, req
 
 	return nil
 }
+
+
+// detectMergeConflicts performs a three-way merge check using the merge base.
+// Returns true if the source and target branches have conflicting changes.
+func (s *MRService) detectMergeConflicts(repoDiskPath, sourceBranch, targetBranch string) (bool, error) {
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return false, err
+	}
+
+	srcRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(sourceBranch), true)
+	if err != nil {
+		return false, err
+	}
+	tgtRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(targetBranch), true)
+	if err != nil {
+		return false, err
+	}
+
+	srcCommit, err := repoObj.CommitObject(srcRef.Hash())
+	if err != nil {
+		return false, err
+	}
+	tgtCommit, err := repoObj.CommitObject(tgtRef.Hash())
+	if err != nil {
+		return false, err
+	}
+
+	// Find merge base (best common ancestor)
+	bases, err := srcCommit.MergeBase(tgtCommit)
+	if err != nil || len(bases) == 0 {
+		// No common ancestor, treat as conflict (unrelated histories)
+		return true, nil
+	}
+	baseCommit := bases[0]
+
+	// Get patches from merge base to source and target
+	srcTree, _ := srcCommit.Tree()
+	tgtTree, _ := tgtCommit.Tree()
+	baseTree, _ := baseCommit.Tree()
+
+	srcPatch, err := baseTree.Patch(srcTree)
+	if err != nil {
+		return false, err
+	}
+	tgtPatch, err := baseTree.Patch(tgtTree)
+	if err != nil {
+		return false, err
+	}
+
+	// Collect file paths modified in each branch
+	filesInSrc := make(map[string]bool)
+	for _, fp := range srcPatch.FilePatches() {
+		from, to := fp.Files()
+		if from != nil {
+			filesInSrc[from.Path()] = true
+		}
+		if to != nil {
+			filesInSrc[to.Path()] = true
+		}
+	}
+
+	// Check for overlapping modifications (same file changed in both branches)
+	for _, fp := range tgtPatch.FilePatches() {
+		from, to := fp.Files()
+		if from != nil && filesInSrc[from.Path()] {
+			return true, nil
+		}
+		if to != nil && filesInSrc[to.Path()] {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
