@@ -1,6 +1,7 @@
-package api
+﻿package api
 
 import (
+	"log"
 	"net/http"
 
 	"gitua/internal/model"
@@ -12,12 +13,12 @@ import (
 
 // SonarQubeWebhookPayload represents the webhook callback from SonarQube
 type SonarQubeWebhookPayload struct {
-	ServerURL  string                   `json:"serverUrl"`
-	TaskID     string                   `json:"taskId"`
-	Status     string                   `json:"status"`     // SUCCESS, FAILED
-	Branch     map[string]interface{}   `json:"branch"`
-	QualityGate map[string]interface{}  `json:"qualityGate"`
-	Properties map[string]interface{}   `json:"properties"`
+	ServerURL   string                 `json:"serverUrl"`
+	TaskID      string                 `json:"taskId"`
+	Status      string                 `json:"status"`
+	Branch      map[string]interface{} `json:"branch"`
+	QualityGate map[string]interface{} `json:"qualityGate"`
+	Properties  map[string]interface{} `json:"properties"`
 }
 
 // SonarQubeCallbackHandler receives SonarQube scan-complete webhooks
@@ -28,18 +29,15 @@ func SonarQubeCallbackHandler(c *gin.Context) {
 		return
 	}
 
-	// Update quality gate status based on callback
-	gateStatus := "passed"
+	gateStatus := "pass"
 	if qg, ok := payload.QualityGate["status"].(string); ok && qg != "OK" {
-		gateStatus = "failed"
+		gateStatus = "fail"
 	}
 
-	// Find and update the matching QualityGate record
-	var gate model.QualityGate
-	if err := repository.DB.Where("repository_id = ? AND status = ?", 0, "scanning").First(&gate).Error; err == nil {
-		gate.Status = gateStatus
-		repository.DB.Save(&gate)
-	}
+	result := repository.DB.Model(&model.MergeRequest{}).
+		Where("quality_gate_status = ?", "scanning").
+		Update("quality_gate_status", gateStatus)
 
+	log.Printf("[sonarqube:callback] updated %d MRs to %s", result.RowsAffected, gateStatus)
 	response.Success(c, "webhook received")
 }

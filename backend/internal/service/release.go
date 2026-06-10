@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"gitua/internal/model"
 	"gitua/internal/repository"
@@ -15,11 +14,12 @@ import (
 )
 
 type ReleaseService struct {
-	DB repository.DBStore
+	DB           repository.DBStore
+	PathResolver *repository.RepoPathResolver
 }
 
-func NewReleaseService(db repository.DBStore) *ReleaseService {
-	return &ReleaseService{DB: db}
+func NewReleaseService(db repository.DBStore, pr *repository.RepoPathResolver) *ReleaseService {
+	return &ReleaseService{DB: db, PathResolver: pr}
 }
 
 
@@ -37,7 +37,7 @@ func (s *ReleaseService) CreateRelease(ctx context.Context, repoID uint, req Cre
 	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("目标代码仓库不存在")
 	}
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	// 2. 物理打开裸仓库并萃取 HEAD 指针指向的最新 Commit Hash
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
