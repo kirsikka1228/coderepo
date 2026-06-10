@@ -19,16 +19,14 @@ import (
 	"gorm.io/gorm"
 )
 
-
 type RepoService struct {
 	PathResolver *repository.RepoPathResolver
-	DB repository.DBStore
+	DB           repository.DBStore
 }
 
 func NewRepoService(db repository.DBStore, pr *repository.RepoPathResolver) *RepoService {
 	return &RepoService{DB: db, PathResolver: pr}
 }
-
 
 type CreateRepoReq struct {
 	Name        string `json:"name" binding:"required,min=1,max=100"`
@@ -344,7 +342,6 @@ func (s *RepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fromHa
 	return diffResult, nil
 }
 
-
 // DeleteRepository soft-deletes a repository. Only the owner can delete.
 func (s *RepoService) DeleteRepository(ctx context.Context, repoID uint, userID uint) error {
 	var repo model.Repository
@@ -398,7 +395,6 @@ func (s *RepoService) PurgeExpiredRepositories(ctx context.Context, retentionDay
 	return purged, nil
 }
 
-
 // ListRepositories returns all repositories owned by or accessible to the given user
 func (s *RepoService) ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error) {
 	var repoIDs []uint
@@ -430,10 +426,10 @@ func (s *RepoService) GetRepoByOwnerName(ctx context.Context, ownerName, repoNam
 
 // FileEntry represents a file or directory in the repository tree
 type FileEntry struct {
-	Name  string `json:"name"`
-	Type  string `json:"type"` // "dir" or "file"
-	Size  int64  `json:"size"`
-	Path  string `json:"path"`
+	Name string `json:"name"`
+	Type string `json:"type"` // "dir" or "file"
+	Size int64  `json:"size"`
+	Path string `json:"path"`
 }
 
 // GetFileTree returns the file tree at the given path in a repository
@@ -540,7 +536,6 @@ func (s *RepoService) GetFileBlob(ctx context.Context, repoID uint, branch, file
 	return []byte(blobData), nil
 }
 
-
 // CreateBranch creates a new branch from the given base ref
 func (s *RepoService) CreateBranch(ctx context.Context, repoID uint, branchName, baseRef string) error {
 	var repo model.Repository
@@ -584,11 +579,10 @@ func (s *RepoService) DeleteBranch(ctx context.Context, repoID uint, branchName 
 	return repoObj.Storer.RemoveReference(plumbing.NewBranchReferenceName(branchName))
 }
 
-
 // UpdateRepoReq is the request body for updating repository settings
 type UpdateRepoReq struct {
-	Description *string \`json:"description"\`
-	IsPrivate   *bool   \`json:"is_private"\`
+	Description *string `json:"description"`
+	IsPrivate   *bool   `json:"is_private"`
 }
 
 // UpdateRepository modifies repo metadata (description, visibility). Owner only.
@@ -601,19 +595,22 @@ func (s *RepoService) UpdateRepository(ctx context.Context, repoID, userID uint,
 		return fmt.Errorf("%%w: only owner can update settings", perrors.ErrForbidden)
 	}
 	updates := map[string]interface{}{}
-	if req.Description != nil { updates["description"] = *req.Description }
-	if req.IsPrivate != nil { updates["is_private"] = *req.IsPrivate }
+	if req.Description != nil {
+		updates["description"] = *req.Description
+	}
+	if req.IsPrivate != nil {
+		updates["is_private"] = *req.IsPrivate
+	}
 	return s.DB.WithContext(ctx).Model(&repo).Updates(updates).Error
 }
 
-
 // CommitFileReq is the request for Web IDE file editing
 type CommitFileReq struct {
-	Branch   string \`json:"branch" binding:"required"\`
-	FilePath string \`json:"file_path" binding:"required"\`
-	Content  string \`json:"content" binding:"required"\`
-	Message  string \`json:"message" binding:"required"\`
-	BaseHash string \`json:"base_hash" binding:"required"\`
+	Branch   string `json:"branch" binding:"required"`
+	FilePath string `json:"file_path" binding:"required"`
+	Content  string `json:"content" binding:"required"`
+	Message  string `json:"message" binding:"required"`
+	BaseHash string `json:"base_hash" binding:"required"`
 }
 
 // CommitFile writes file content and creates a commit with optimistic locking

@@ -22,7 +22,6 @@ func NewAuthService(db repository.DBStore) *AuthService {
 	return &AuthService{DB: db}
 }
 
-
 // RegisterReq 用户注册请求入参
 type RegisterReq struct {
 	Email    string `json:"email" binding:"required,email"`
@@ -40,7 +39,7 @@ type LoginReq struct {
 type LoginResp struct {
 	Token        string
 	RefreshToken string     `json:"token"`
-	User  model.User `json:"user"`
+	User         model.User `json:"user"`
 }
 
 // CustomClaims JWT 载荷自定义声明
@@ -119,7 +118,6 @@ func (s *AuthService) Login(ctx context.Context, req LoginReq) (*LoginResp, erro
 
 	return s.generateTokenPair(user)
 }
-
 
 // RefreshToken validates a refresh token and issues a new access+refresh pair
 func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenStr string) (*LoginResp, error) {

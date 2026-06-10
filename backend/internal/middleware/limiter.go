@@ -1,17 +1,14 @@
 package middleware
 
 import (
-	"net/http"
 	"sync"
 	"time"
-
-	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
 )
 
 type rateEntry struct {
-	count    int
+	count       int
 	windowStart time.Time
 }
 
@@ -19,8 +16,6 @@ var (
 	rateStore   = make(map[string]*rateEntry)
 	rateStoreMu sync.Mutex
 )
-
-
 
 // RateLimit returns middleware that limits requests per minute per client IP
 func RateLimit(maxRequests int, perWindow time.Duration) gin.HandlerFunc {
@@ -35,3 +30,6 @@ func RateLimit(maxRequests int, perWindow time.Duration) gin.HandlerFunc {
 			entry = &rateEntry{count: 1, windowStart: now}
 			rateStore[key] = entry
 			rateStoreMu.Unlock()
+		}
+	}
+}

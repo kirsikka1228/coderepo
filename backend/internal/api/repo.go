@@ -10,7 +10,6 @@ import (
 	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
-
 )
 
 // RepoServiceInterface 🎯 契约由使用者定义：让 Service 隐式实现接口，实现单测完美解耦
@@ -149,7 +148,6 @@ func (h *RepoHandler) GetRepoDiffHandler(c *gin.Context) {
 	response.Success(c, diffData)
 }
 
-
 // DeleteRepoHandler soft-deletes a repository. Only the owner can trigger this.
 func (h *RepoHandler) DeleteRepoHandler(c *gin.Context) {
 	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
@@ -172,7 +170,6 @@ func (h *RepoHandler) RestoreRepoHandler(c *gin.Context) {
 	}
 	response.Success(c, "repository restored")
 }
-
 
 // ListRepositoriesHandler lists all repositories accessible to the current user
 func (h *RepoHandler) ListRepositoriesHandler(c *gin.Context) {
@@ -227,13 +224,12 @@ func (h *RepoHandler) GetFileBlobHandler(c *gin.Context) {
 	c.Data(http.StatusOK, "text/plain; charset=utf-8", data)
 }
 
-
 // CreateBranchHandler handles POST /repositories/:id/branches
 func (h *RepoHandler) CreateBranchHandler(c *gin.Context) {
 	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
 	var req struct {
-		BranchName string \`json:"branch_name" binding:"required"\`
-		BaseRef    string \`json:"base_ref" binding:"required"\`
+		BranchName string `json:"branch_name" binding:"required"`
+		BaseRef    string `json:"base_ref" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, 400, err.Error())

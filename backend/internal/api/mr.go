@@ -164,7 +164,6 @@ func (h *MRHandler) SetProtectionHandler(c *gin.Context) {
 	response.Success(c, gin.H{"msg": "分支保护配置已成功更迭"})
 }
 
-
 // ForceMergeMRHandler handles POST /:id/mrs/:mr_id/force-merge
 func (h *MRHandler) ForceMergeMRHandler(c *gin.Context) {
 	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
@@ -172,7 +171,7 @@ func (h *MRHandler) ForceMergeMRHandler(c *gin.Context) {
 	userID := c.MustGet("current_user_id").(uint)
 
 	var req struct {
-		Reason string \`json:"reason" binding:"required"\`
+		Reason string `json:"reason" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, 400, "reason is required")

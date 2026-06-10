@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -107,15 +108,14 @@ func (h *FileHandler) CompleteUploadHandler(c *gin.Context) {
 	response.Success(c, gin.H{"status": "file upload completed successfully"})
 }
 
-
 // CreateDirHandler handles POST /repositories/:id/dirs
 func (h *FileHandler) CreateDirHandler(c *gin.Context) {
 	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
 	userID := c.MustGet("current_user_id").(uint)
 	var req struct {
-		Branch  string \`json:"branch"\`
-		DirPath string \`json:"dir_path"\`
-		DirName string \`json:"dir_name" binding:"required"\`
+		Branch  string `json:"branch"`
+		DirPath string `json:"dir_path"`
+		DirName string `json:"dir_name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, 400, err.Error())
@@ -146,7 +146,7 @@ func (h *FileHandler) RenameFileHandler(c *gin.Context) {
 	fileID, _ := strconv.ParseUint(c.Param("file_id"), 10, 64)
 	userID := c.MustGet("current_user_id").(uint)
 	var req struct {
-		NewName string \`json:"new_name" binding:"required"\`
+		NewName string `json:"new_name" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, 400, err.Error())

@@ -10,25 +10,24 @@ import (
 	"gitua/internal/model"
 	"gitua/internal/repository"
 
+	"log"
+
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
-	"log"
-	"gorm.io/gorm"
 	"github.com/hibiken/asynq"
+	"gorm.io/gorm"
 
 	"gitua/internal/task"
 )
 
-
 type MRService struct {
 	PathResolver *repository.RepoPathResolver
-	DB repository.DBStore
+	DB           repository.DBStore
 }
 
 func NewMRService(db repository.DBStore, pr *repository.RepoPathResolver) *MRService {
 	return &MRService{DB: db, PathResolver: pr}
 }
-
 
 type CreateMRReq struct {
 	Title        string `json:"title" binding:"required,min=1,max=255"`
@@ -39,7 +38,7 @@ type CreateMRReq struct {
 }
 
 type SetProtectionReq struct {
-	BranchName        string `json:"branch_name" binding:"required"`
+	BranchName         string `json:"branch_name" binding:"required"`
 	MergeRequiredRole  string
 	RequireQualityGate *bool `json:"merge_required_role" binding:"required,oneof=maintainer owner"`
 }
@@ -83,7 +82,6 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	}
 	conflict, _ := s.detectMergeConflicts(repoDiskPath, req.SourceBranch, req.TargetBranch)
 
-
 	mr := model.MergeRequest{
 		RepositoryID: repoID,
 		CreatorID:    req.CreatorID,
@@ -98,7 +96,6 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	if err := s.DB.WithContext(ctx).Create(&mr).Error; err != nil {
 		return nil, fmt.Errorf("合并请求单据创建失败: %v", err)
 	}
-
 
 	// Enqueue SonarQube scan asynchronously
 	taskClient := task.NewClient()
@@ -156,8 +153,6 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 			}
 		}
 	}
-}
-
 
 	return s.executeMerge(ctx, &mr, repoID, userID)
 }
@@ -258,8 +253,6 @@ func (s *MRService) UpsertBranchProtection(ctx context.Context, repoID uint, req
 	return nil
 }
 
-
-
 // executeMerge performs the low-level git merge of the source branch into the target branch.
 // It does NOT check quality gates or branch protection — those are handled by callers.
 func (s *MRService) executeMerge(ctx context.Context, mr *model.MergeRequest, repoID, userID uint) error {
@@ -317,7 +310,6 @@ func (s *MRService) executeMerge(ctx context.Context, mr *model.MergeRequest, re
 		return nil
 	})
 }
-
 
 // detectMergeConflicts performs a three-way merge check using the merge base.
 // Returns true if the source and target branches have conflicting changes.
@@ -392,7 +384,6 @@ func (s *MRService) detectMergeConflicts(repoDiskPath, sourceBranch, targetBranc
 
 	return false, nil
 }
-
 
 // ForceMergeMR bypasses quality gate enforcement. Only maintainer+ can invoke.
 func (s *MRService) ForceMergeMR(ctx context.Context, repoID, mrID, userID uint, reason string) error {
