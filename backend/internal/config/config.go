@@ -76,9 +76,9 @@ func LoadConfig(configPath string) *Config {
 }
 
 type JWTConfig struct {
-	Secret           string
-	RefreshExpireDays int `mapstructure:"secret"`
-	ExpireHours int    `mapstructure:"expire_hours"`
+	Secret            string `mapstructure:"secret"`
+	RefreshExpireDays int    `mapstructure:"refresh_expire_days"`
+	ExpireHours       int    `mapstructure:"expire_hours"`
 }
 
 type StorageConfig struct {
