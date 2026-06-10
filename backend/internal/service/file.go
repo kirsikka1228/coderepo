@@ -79,7 +79,7 @@ func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (
 	}
 
 	// Quota check: verify enough space before upload
-	if err := s.Quota.CheckEnoughQuota(ctx, req.RepositoryID, req.FileSize); err != nil {
+	if err := s.Quota.ReserveQuota(ctx, req.RepositoryID, req.FileSize); err != nil {
 		return nil, err
 	}
 

@@ -76,6 +76,8 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	if count > 0 {
 		return nil, fmt.Errorf("%w: 相同的分支合并请求已存在且处于开放中", perrors.ErrConflict)
 	}
+	conflict, _ := s.detectMergeConflicts(repoDiskPath, req.SourceBranch, req.TargetBranch)
+
 
 	mr := model.MergeRequest{
 		RepositoryID: repoID,
@@ -85,6 +87,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 		SourceBranch: req.SourceBranch,
 		TargetBranch: req.TargetBranch,
 		Status:       "open",
+		HasConflicts: conflict,
 	}
 
 	if err := s.DB.WithContext(ctx).Create(&mr).Error; err != nil {
@@ -133,13 +136,40 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
-		return fmt.Errorf("打开物理仓库失败: %v", err)
+		return fmt.Errorf("repo open failed: %v", err)
 	}
 
 	srcRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.SourceBranch), true)
 	if err != nil {
-		return fmt.Errorf("提取源分支最新提交失败: %v", err)
+		return fmt.Errorf("source branch ref failed: %v", err)
 	}
+	tgtRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.TargetBranch), true)
+	if err != nil {
+		return fmt.Errorf("target branch ref failed: %v", err)
+	}
+
+	srcCommit, err := repoObj.CommitObject(srcRef.Hash())
+	if err != nil {
+		return fmt.Errorf("source commit parse failed: %v", err)
+	}
+	tgtCommit, err := repoObj.CommitObject(tgtRef.Hash())
+	if err != nil {
+		return fmt.Errorf("target commit parse failed: %v", err)
+	}
+
+	// Safety check: verify source is a descendant of target (fast-forward safe)
+	isAncestor, err := tgtCommit.IsAncestor(srcCommit)
+	if err != nil {
+		return fmt.Errorf("ancestor check failed: %v", err)
+	}
+	if !isAncestor {
+		conflict, _ := s.detectMergeConflicts(repoDiskPath, mr.SourceBranch, mr.TargetBranch)
+		if conflict {
+			return fmt.Errorf("merge refused: source %s has conflicts with target %s", mr.SourceBranch, mr.TargetBranch)
+		}
+		return fmt.Errorf("merge refused: source %s is not a descendant of target %s (non-ff)", mr.SourceBranch, mr.TargetBranch)
+	}
+
 	srcHash := srcRef.Hash()
 
 	txErr := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -152,7 +182,7 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 		newTargetRef := plumbing.NewHashReference(targetRefName, srcHash)
 
 		if err := repoObj.Storer.SetReference(newTargetRef); err != nil {
-			return fmt.Errorf("裸仓库物理引用更迭失败: %v", err)
+			return fmt.Errorf("bare repo ref update failed: %v", err)
 		}
 
 		return nil

@@ -20,6 +20,38 @@ var (
 	rateStoreMu sync.Mutex
 )
 
+func init() {
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		for range ticker.C {
+			rateStoreMu.Lock()
+			now := time.Now()
+			for k, v := range rateStore {
+				if now.Sub(v.windowStart) > 10*time.Minute {
+					delete(rateStore, k)
+				}
+			}
+			rateStoreMu.Unlock()
+		}
+	}()
+}
+
+func init() {
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		for range ticker.C {
+			rateStoreMu.Lock()
+			now := time.Now()
+			for k, v := range rateStore {
+				if now.Sub(v.windowStart) > 10*time.Minute {
+					delete(rateStore, k)
+				}
+			}
+			rateStoreMu.Unlock()
+		}
+	}()
+}
+
 // RateLimit returns middleware that limits requests per minute per client IP
 func RateLimit(maxRequests int, perWindow time.Duration) gin.HandlerFunc {
 	return func(c *gin.Context) {
