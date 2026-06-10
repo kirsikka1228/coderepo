@@ -48,7 +48,6 @@ func main() {
 	quotaSvc := service.NewQuotaService(dbStore)
 
 	// Initialize Asynq task queue client and server
-	taskClient := task.NewClient()
 	taskServer := task.NewServer()
 	taskServer.Start()
 	taskServer.RegisterAllHandlers()
