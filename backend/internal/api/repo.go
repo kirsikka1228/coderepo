@@ -18,6 +18,8 @@ type RepoServiceInterface interface {
 	GetRepositoryBranches(ctx context.Context, repoID uint) ([]service.BranchResp, error)
 	GetRepositoryCommits(ctx context.Context, repoID uint, branchName string, page, pageSize int) ([]service.CommitResp, error)
 	GetRepositoryDiff(ctx context.Context, repoID uint, fromHashStr, toHashStr string) ([]service.DiffFileResp, error)
+	DeleteRepository(ctx context.Context, repoID uint, userID uint) error
+	RestoreRepository(ctx context.Context, repoID uint) error
 }
 
 type RepoHandler struct {
@@ -136,4 +138,28 @@ func (h *RepoHandler) GetRepoDiffHandler(c *gin.Context) {
 
 	// 3. 返回结构化补丁，供前端 Monaco Diff 渲染器直接消费
 	response.Success(c, diffData)
+}
+
+
+// DeleteRepoHandler soft-deletes a repository. Only the owner can trigger this.
+func (h *RepoHandler) DeleteRepoHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+
+	if err := h.repoService.DeleteRepository(c.Request.Context(), uint(repoID), userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "repository deleted, will be permanently removed after 15 days")
+}
+
+// RestoreRepoHandler restores a soft-deleted repository.
+func (h *RepoHandler) RestoreRepoHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+
+	if err := h.repoService.RestoreRepository(c.Request.Context(), uint(repoID)); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "repository restored")
 }

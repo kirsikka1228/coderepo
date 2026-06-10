@@ -343,3 +343,57 @@ func (s *RepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fromHa
 
 	return diffResult, nil
 }
+
+
+// DeleteRepository soft-deletes a repository. Only the owner can delete.
+func (s *RepoService) DeleteRepository(ctx context.Context, repoID uint, userID uint) error {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
+	}
+
+	if repo.OwnerID != userID {
+		return fmt.Errorf("%w: only the repository owner can delete it", perrors.ErrForbidden)
+	}
+
+	if err := s.DB.WithContext(ctx).Delete(&repo).Error; err != nil {
+		return fmt.Errorf("soft delete failed: %w", err)
+	}
+
+	return nil
+}
+
+// RestoreRepository restores a soft-deleted repository.
+func (s *RepoService) RestoreRepository(ctx context.Context, repoID uint) error {
+	if err := s.DB.WithContext(ctx).Unscoped().Model(&model.Repository{}).Where("id = ?", repoID).Update("deleted_at", nil).Error; err != nil {
+		return fmt.Errorf("restore failed: %w", err)
+	}
+
+	return nil
+}
+
+// PurgeExpiredRepositories hard-deletes repositories that have been soft-deleted for more than retentionDays.
+// Returns the count of purged repositories.
+func (s *RepoService) PurgeExpiredRepositories(ctx context.Context, retentionDays int) (int, error) {
+	cutoff := fmt.Sprintf("NOW() - INTERVAL '%d days'", retentionDays)
+
+	var repos []model.Repository
+	if err := s.DB.WithContext(ctx).Unscoped().Where("deleted_at IS NOT NULL AND deleted_at < " + cutoff).Find(&repos).Error; err != nil {
+		return 0, fmt.Errorf("query expired repos failed: %w", err)
+	}
+
+	purged := 0
+	for _, repo := range repos {
+		diskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+		_ = os.RemoveAll(diskPath)
+
+		if err := s.DB.WithContext(ctx).Unscoped().Delete(&repo).Error; err != nil {
+			fmt.Printf("Purge error for repo %d: %v\n", repo.ID, err)
+			continue
+		}
+		purged++
+		fmt.Printf("Purged repository %d (%s)\n", repo.ID, repo.Name)
+	}
+
+	return purged, nil
+}

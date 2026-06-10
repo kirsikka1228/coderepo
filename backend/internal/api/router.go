@@ -48,6 +48,8 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		{
 			// 创建仓库
 			repoGroup.POST("", repoHandler.CreateRepoHandler)
+			repoGroup.DELETE("/:id", middleware.RequireRepoRole("owner"), repoHandler.DeleteRepoHandler)
+			repoGroup.POST("/:id/restore", middleware.RequireRepoRole("owner"), repoHandler.RestoreRepoHandler)
 
 			// 🛡️ C. 租户隔离核心沙箱（只挂载你源码中真实存在的 Handler 方法）
 
