@@ -18,6 +18,7 @@ type Config struct {
 	Minio    MinioConfig    `mapstructure:"minio"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
 	Storage  StorageConfig  `mapstructure:"storage"`
+	SonarQube SonarQubeConfig `mapstructure:"sonarqube"`
 }
 
 type ServerConfig struct {
@@ -81,4 +82,10 @@ type JWTConfig struct {
 
 type StorageConfig struct {
 	BasePath string `mapstructure:"base_path"`
+}
+
+
+type SonarQubeConfig struct {
+	BaseURL   string `mapstructure:"base_url"`
+	AuthToken string `mapstructure:"auth_token"`
 }

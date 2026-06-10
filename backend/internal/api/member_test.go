@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"gitua/internal/api"
+	"gitua/internal/model"
 	"gitua/internal/service"
 
 	"github.com/gin-gonic/gin"
@@ -37,6 +38,17 @@ func (m *MockMemberService) ListMembers(ctx context.Context, repoID uint) ([]ser
 	}
 	return nil, args.Error(1)
 }
+
+func (m *MockMemberService) RemoveMember(ctx context.Context, repoID, targetUserID uint, reqUserID uint, reqUserRole model.Role) error {
+	args := m.Called(ctx, repoID, targetUserID, reqUserID, reqUserRole)
+	return args.Error(0)
+}
+
+func (m *MockMemberService) UpdateMemberRole(ctx context.Context, repoID, targetUserID uint, req service.UpdateMemberRoleReq, reqUserID uint, reqUserRole model.Role) error {
+	args := m.Called(ctx, repoID, targetUserID, req, reqUserID, reqUserRole)
+	return args.Error(0)
+}
+
 
 func SetupMemberRouter(mockService *MockMemberService) *gin.Engine {
 	gin.SetMode(gin.TestMode)

@@ -30,3 +30,7 @@ jwt:
 
 storage:
   base_path: "./data/repos"
+
+sonarqube:
+  base_url: "http://localhost:9000"
+  auth_token: ""

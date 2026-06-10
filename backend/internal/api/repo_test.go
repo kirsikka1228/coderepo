@@ -62,6 +62,16 @@ func (m *MockRepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fr
 	return nil, args.Error(1)
 }
 
+func (m *MockRepoService) DeleteRepository(ctx context.Context, repoID uint, userID uint) error {
+	args := m.Called(ctx, repoID, userID)
+	return args.Error(0)
+}
+
+func (m *MockRepoService) RestoreRepository(ctx context.Context, repoID uint) error {
+	args := m.Called(ctx, repoID)
+	return args.Error(0)
+}
+
 // SetupRepoRouter 初始化带有 JWT 假身份注入的代码仓库测试网关
 func SetupRepoRouter(mockService *MockRepoService, mockUserID uint) *gin.Engine {
 	gin.SetMode(gin.TestMode)

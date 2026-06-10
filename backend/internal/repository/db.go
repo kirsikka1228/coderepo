@@ -56,6 +56,7 @@ func InitDB() *gorm.DB {
 		&model.MergeRequest{},
 		&model.Release{},
 		&model.Webhook{},
+		&model.QualityGate{},
 		&model.UserSSHKey{},
 	)
 	if err != nil {

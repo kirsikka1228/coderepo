@@ -14,6 +14,8 @@ import (
 	"gitua/internal/api"
 	"gitua/internal/config"
 	"gitua/internal/repository"
+	"gitua/internal/task"
+
 	"gitua/internal/service"
 )
 
@@ -40,6 +42,12 @@ func main() {
 	pathResolver := repository.NewRepoPathResolver()
 	dbStore := repository.NewDBStore(db)
 	quotaSvc := service.NewQuotaService(dbStore)
+
+	// Initialize Asynq task queue client and server
+	taskClient := task.NewClient()
+	_ = taskClient
+	taskServer := task.NewServer()
+	taskServer.Start()
 
 	// 4. 装配具体的业务 Service 实例给 api.RouterConfig
 	routerConfig := api.RouterConfig{

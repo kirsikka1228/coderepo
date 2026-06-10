@@ -40,6 +40,9 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		{
 			authGroup.POST("/register", authHandler.RegisterHandler)
 			authGroup.POST("/login", authHandler.LoginHandler)
+
+		// SonarQube webhook callback
+		v1.POST("/callbacks/sonarqube", SonarQubeCallbackHandler)
 		}
 
 		// 🔐 B. 登录认证沙箱
