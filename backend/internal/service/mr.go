@@ -155,69 +155,11 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 				return fmt.Errorf("%w: quality gate scan in progress — please wait for results or use force merge", perrors.ErrForbidden)
 			}
 		}
-			return fmt.Errorf("分支保护拦截：目标分支 '%s' 已启动安全保护，合入该分支至少需要 '%s' 角色权限", mr.TargetBranch, protection.MergeRequiredRole)
-		}
 	}
+}
 
-	var repo model.Repository
-	_ = s.DB.WithContext(ctx).First(&repo, repoID)
-	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
-	repoObj, err := gogit.PlainOpen(repoDiskPath)
-	if err != nil {
-		return fmt.Errorf("repo open failed: %v", err)
-	}
-
-	srcRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.SourceBranch), true)
-	if err != nil {
-		return fmt.Errorf("source branch ref failed: %v", err)
-	}
-	tgtRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.TargetBranch), true)
-	if err != nil {
-		return fmt.Errorf("target branch ref failed: %v", err)
-	}
-
-	srcCommit, err := repoObj.CommitObject(srcRef.Hash())
-	if err != nil {
-		return fmt.Errorf("source commit parse failed: %v", err)
-	}
-	tgtCommit, err := repoObj.CommitObject(tgtRef.Hash())
-	if err != nil {
-		return fmt.Errorf("target commit parse failed: %v", err)
-	}
-
-	// Safety check: verify source is a descendant of target (fast-forward safe)
-	isAncestor, err := tgtCommit.IsAncestor(srcCommit)
-	if err != nil {
-		return fmt.Errorf("ancestor check failed: %v", err)
-	}
-	if !isAncestor {
-		conflict, _ := s.detectMergeConflicts(repoDiskPath, mr.SourceBranch, mr.TargetBranch)
-		if conflict {
-			return fmt.Errorf("merge refused: source %s has conflicts with target %s", mr.SourceBranch, mr.TargetBranch)
-		}
-		return fmt.Errorf("merge refused: source %s is not a descendant of target %s (non-ff)", mr.SourceBranch, mr.TargetBranch)
-	}
-
-	srcHash := srcRef.Hash()
-
-	txErr := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		mr.Status = "merged"
-		if err := tx.Save(&mr).Error; err != nil {
-			return err
-		}
-
-		targetRefName := plumbing.NewBranchReferenceName(mr.TargetBranch)
-		newTargetRef := plumbing.NewHashReference(targetRefName, srcHash)
-
-		if err := repoObj.Storer.SetReference(newTargetRef); err != nil {
-			return fmt.Errorf("bare repo ref update failed: %v", err)
-		}
-
-		return nil
-	})
-
-	return txErr
+	return s.executeMerge(ctx, &mr, repoID, userID)
 }
 
 // ListMergeRequests 📋 核心业务：多租户下的 MR 条件分页看板列表
@@ -317,6 +259,66 @@ func (s *MRService) UpsertBranchProtection(ctx context.Context, repoID uint, req
 }
 
 
+
+// executeMerge performs the low-level git merge of the source branch into the target branch.
+// It does NOT check quality gates or branch protection — those are handled by callers.
+func (s *MRService) executeMerge(ctx context.Context, mr *model.MergeRequest, repoID, userID uint) error {
+	var repo model.Repository
+	_ = s.DB.WithContext(ctx).First(&repo, repoID)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return fmt.Errorf("repo open failed: %v", err)
+	}
+
+	srcRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.SourceBranch), true)
+	if err != nil {
+		return fmt.Errorf("source branch ref failed: %v", err)
+	}
+	tgtRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(mr.TargetBranch), true)
+	if err != nil {
+		return fmt.Errorf("target branch ref failed: %v", err)
+	}
+
+	srcCommit, err := repoObj.CommitObject(srcRef.Hash())
+	if err != nil {
+		return fmt.Errorf("source commit parse failed: %v", err)
+	}
+	tgtCommit, err := repoObj.CommitObject(tgtRef.Hash())
+	if err != nil {
+		return fmt.Errorf("target commit parse failed: %v", err)
+	}
+
+	isAncestor, err := tgtCommit.IsAncestor(srcCommit)
+	if err != nil {
+		return fmt.Errorf("ancestor check failed: %v", err)
+	}
+	if !isAncestor {
+		conflict, _ := s.detectMergeConflicts(repoDiskPath, mr.SourceBranch, mr.TargetBranch)
+		if conflict {
+			return fmt.Errorf("merge refused: source %s has conflicts with target %s", mr.SourceBranch, mr.TargetBranch)
+		}
+		return fmt.Errorf("merge refused: source %s is not a descendant of target %s (non-ff)", mr.SourceBranch, mr.TargetBranch)
+	}
+
+	srcHash := srcRef.Hash()
+
+	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		mr.Status = "merged"
+		if err := tx.Save(&mr).Error; err != nil {
+			return err
+		}
+		targetRefName := plumbing.NewBranchReferenceName(mr.TargetBranch)
+		newTargetRef := plumbing.NewHashReference(targetRefName, srcHash)
+		if err := repoObj.Storer.SetReference(newTargetRef); err != nil {
+			return fmt.Errorf("bare repo ref update failed: %v", err)
+		}
+		return nil
+	})
+}
+
+
 // detectMergeConflicts performs a three-way merge check using the merge base.
 // Returns true if the source and target branches have conflicting changes.
 func (s *MRService) detectMergeConflicts(repoDiskPath, sourceBranch, targetBranch string) (bool, error) {
@@ -396,22 +398,22 @@ func (s *MRService) detectMergeConflicts(repoDiskPath, sourceBranch, targetBranc
 func (s *MRService) ForceMergeMR(ctx context.Context, repoID, mrID, userID uint, reason string) error {
 	var mr model.MergeRequest
 	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
-		return fmt.Errorf("%%w: MR not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: MR not found", perrors.ErrNotFound)
 	}
 	if mr.RepositoryID != repoID {
-		return fmt.Errorf("%%w: security context mismatch", perrors.ErrForbidden)
+		return fmt.Errorf("%w: security context mismatch", perrors.ErrForbidden)
 	}
 	var member model.RepositoryMember
 	if err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
-		return fmt.Errorf("%%w: not a repository member", perrors.ErrForbidden)
+		return fmt.Errorf("%w: not a repository member", perrors.ErrForbidden)
 	}
 	if !model.Role(member.Role).HasMinRole(model.RoleMaintainer) {
-		return fmt.Errorf("%%w: only maintainer+ can force merge", perrors.ErrForbidden)
+		return fmt.Errorf("%w: only maintainer+ can force merge", perrors.ErrForbidden)
 	}
 	s.auditAction(ctx, repoID, userID, "force_merge", fmt.Sprintf(
-		"Force merged MR #%%d (%%s -> %%s). Reason: %%s", mrID, mr.SourceBranch, mr.TargetBranch, reason,
+		"Force merged MR #%d (%s -> %s). Reason: %s", mrID, mr.SourceBranch, mr.TargetBranch, reason,
 	))
-	return s.executeMergeTransaction(ctx, &repo, &mr, repoID, userID)
+	return s.executeMerge(ctx, &mr, repoID, userID)
 }
 
 // auditAction records an audit log entry
