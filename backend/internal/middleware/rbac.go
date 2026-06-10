@@ -12,13 +12,6 @@ import (
 )
 
 // 定义角色权限权重，值越大权限越高
-var roleWeights = map[string]int{
-	"reporter":   5,
-	"developer":  10,
-	"maintainer": 20,
-	"owner":      30,
-}
-
 // RequireRepoRole 🛡️ 仓库协同多租户核心中间件：强拦截未授权或越权行为
 // minRole: 该接口要求的最低权限角色，如 "developer"；若允许公开仓库匿名只读，则传入 ""
 func RequireRepoRole(minRole string) gin.HandlerFunc {
@@ -79,10 +72,10 @@ func RequireRepoRole(minRole string) gin.HandlerFunc {
 		}
 
 		// 6. 权重比对：判断当前用户的角色权重是否达到了接口设定的最低门槛
-		userWeight := roleWeights[member.Role]
-		requiredWeight := roleWeights[minRole]
+		userRole := model.Role(member.Role)
+		requiredRole := model.Role(minRole)
 
-		if userWeight < requiredWeight {
+		if !userRole.HasMinRole(requiredRole) {
 			response.Fail(c, http.StatusForbidden, "越权拦截：您的协作权限级别不足，拒绝执行该敏感操作")
 			c.Abort()
 			return

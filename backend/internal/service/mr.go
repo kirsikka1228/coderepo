@@ -38,13 +38,6 @@ type MRDetailResp struct {
 	DiffPatch       string `json:"diff_patch,omitempty"` // 包含原子级代码改动补丁
 }
 
-var roleWeightsMap = map[string]int{
-	"reporter":   5,
-	"developer":  10,
-	"maintainer": 20,
-	"owner":      30,
-}
-
 // CreateMergeRequest 🚀 发起合并请求状态机
 func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req CreateMRReq) (*model.MergeRequest, error) {
 	if req.SourceBranch == req.TargetBranch {
@@ -120,7 +113,9 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 			return errors.New("越权拦截：您无权操作受保护分支")
 		}
 
-		if roleWeightsMap[member.Role] < roleWeightsMap[protection.MergeRequiredRole] {
+		userRole := model.Role(member.Role)
+		requiredRole := model.Role(protection.MergeRequiredRole)
+		if !userRole.HasMinRole(requiredRole) {
 			return fmt.Errorf("分支保护拦截：目标分支 '%s' 已启动安全保护，合入该分支至少需要 '%s' 角色权限", mr.TargetBranch, protection.MergeRequiredRole)
 		}
 	}
