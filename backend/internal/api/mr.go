@@ -17,7 +17,8 @@ type MRServiceInterface interface {
 	CreateMergeRequest(ctx context.Context, repoID uint, req service.CreateMRReq) (*model.MergeRequest, error)
 	GetMergeRequestList(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error)
 	GetMergeRequestDetail(ctx context.Context, repoID uint, mrID uint) (*service.MRDetailResp, error)
-	MergeMR(ctx context.Context, repoID uint, mrID uint, userID uint) error // 🎯 修正：对齐真实的业务方法名
+	MergeMR(ctx context.Context, repoID uint, mrID uint, userID uint) error
+	ForceMergeMR(ctx context.Context, repoID uint, mrID uint, userID uint, reason string) error // 🎯 修正：对齐真实的业务方法名
 	UpsertBranchProtection(ctx context.Context, repoID uint, req service.SetProtectionReq) error
 }
 
@@ -161,4 +162,26 @@ func (h *MRHandler) SetProtectionHandler(c *gin.Context) {
 	}
 
 	response.Success(c, gin.H{"msg": "分支保护配置已成功更迭"})
+}
+
+
+// ForceMergeMRHandler handles POST /:id/mrs/:mr_id/force-merge
+func (h *MRHandler) ForceMergeMRHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	mrID, _ := strconv.ParseUint(c.Param("mr_id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+
+	var req struct {
+		Reason string \`json:"reason" binding:"required"\`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, "reason is required")
+		return
+	}
+
+	if err := h.mrService.ForceMergeMR(c.Request.Context(), uint(repoID), uint(mrID), userID, req.Reason); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "force merged")
 }

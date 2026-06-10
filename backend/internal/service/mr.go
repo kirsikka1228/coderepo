@@ -40,7 +40,8 @@ type CreateMRReq struct {
 
 type SetProtectionReq struct {
 	BranchName        string `json:"branch_name" binding:"required"`
-	MergeRequiredRole string `json:"merge_required_role" binding:"required,oneof=maintainer owner"`
+	MergeRequiredRole  string
+	RequireQualityGate *bool `json:"merge_required_role" binding:"required,oneof=maintainer owner"`
 }
 
 type MRDetailResp struct {
@@ -142,6 +143,18 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 		userRole := model.Role(member.Role)
 		requiredRole := model.Role(protection.MergeRequiredRole)
 		if !userRole.HasMinRole(requiredRole) {
+			return fmt.Errorf("branch protection: target branch '%s' requires at least '%s' role to merge", mr.TargetBranch, protection.MergeRequiredRole)
+		}
+
+		// Quality gate enforcement for protected branches
+		if protection.RequireQualityGate {
+			if mr.QualityGateStatus == "fail" {
+				return fmt.Errorf("%w: quality gate failed — merge blocked. Use force merge with Maintainer+ role to override", perrors.ErrForbidden)
+			}
+			if mr.QualityGateStatus == "scanning" {
+				return fmt.Errorf("%w: quality gate scan in progress — please wait for results or use force merge", perrors.ErrForbidden)
+			}
+		}
 			return fmt.Errorf("分支保护拦截：目标分支 '%s' 已启动安全保护，合入该分支至少需要 '%s' 角色权限", mr.TargetBranch, protection.MergeRequiredRole)
 		}
 	}
@@ -376,4 +389,37 @@ func (s *MRService) detectMergeConflicts(repoDiskPath, sourceBranch, targetBranc
 	}
 
 	return false, nil
+}
+
+
+// ForceMergeMR bypasses quality gate enforcement. Only maintainer+ can invoke.
+func (s *MRService) ForceMergeMR(ctx context.Context, repoID, mrID, userID uint, reason string) error {
+	var mr model.MergeRequest
+	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
+		return fmt.Errorf("%%w: MR not found", perrors.ErrNotFound)
+	}
+	if mr.RepositoryID != repoID {
+		return fmt.Errorf("%%w: security context mismatch", perrors.ErrForbidden)
+	}
+	var member model.RepositoryMember
+	if err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
+		return fmt.Errorf("%%w: not a repository member", perrors.ErrForbidden)
+	}
+	if !model.Role(member.Role).HasMinRole(model.RoleMaintainer) {
+		return fmt.Errorf("%%w: only maintainer+ can force merge", perrors.ErrForbidden)
+	}
+	s.auditAction(ctx, repoID, userID, "force_merge", fmt.Sprintf(
+		"Force merged MR #%%d (%%s -> %%s). Reason: %%s", mrID, mr.SourceBranch, mr.TargetBranch, reason,
+	))
+	return s.executeMergeTransaction(ctx, &repo, &mr, repoID, userID)
+}
+
+// auditAction records an audit log entry
+func (s *MRService) auditAction(ctx context.Context, repoID, userID uint, action, detail string) {
+	repository.DB.WithContext(ctx).Create(&model.AuditLog{
+		RepositoryID: repoID,
+		UserID:       userID,
+		Action:       action,
+		Detail:       detail,
+	})
 }

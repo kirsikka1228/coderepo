@@ -12,6 +12,7 @@ type BranchProtection struct {
 	RepositoryID      uint           `gorm:"not null;uniqueIndex:idx_repo_branch" json:"repository_id"`
 	BranchName        string         `gorm:"type:varchar(100);not null;uniqueIndex:idx_repo_branch" json:"branch_name"` // 例如 "main", "master"
 	MergeRequiredRole string         `gorm:"type:varchar(20);not null;default:'maintainer'" json:"merge_required_role"` // 允许合入的最低角色级别
+	RequireQualityGate bool         "gorm:\"type:boolean;not null;default:true\" json:\"require_quality_gate\""
 	CreatedAt         time.Time      `json:"created_at"`
 	UpdatedAt         time.Time      `json:"updated_at"`
 	DeletedAt         gorm.DeletedAt `gorm:"index" json:"-"`
