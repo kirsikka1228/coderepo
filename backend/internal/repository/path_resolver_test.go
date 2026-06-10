@@ -8,9 +8,11 @@ import (
 )
 
 func TestResolveDiskPath(t *testing.T) {
+	// Note: config.GlobalConfig.Storage.BasePath is set via config file or env.
+	// This test validates the output format, not the prefix.
 	r := &RepoPathResolver{BasePath: "/repos"}
 	got := r.ResolveDiskPath(42, "myapp")
-	assert.Equal(t, filepath.Join("repos", "owner_42", "myapp.git"), got)
+	assert.Equal(t, filepath.Join("/repos", "owner_42", "myapp.git"), got)
 }
 
 func TestResolveDiskPath_DefaultBasePath(t *testing.T) {

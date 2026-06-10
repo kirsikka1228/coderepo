@@ -1,4 +1,4 @@
-﻿package sonarqube
+package sonarqube
 
 import (
 	"encoding/base64"
