@@ -29,11 +29,11 @@ function statusColor(s) { return s === 'open' ? 'bg-gh-success' : s === 'merged'
       <div v-if="loading" class="flex justify-center py-12">
         <div class="w-8 h-8 border-2 border-gh-accent/30 border-t-gh-accent rounded-full animate-spin"></div>
       </div>
-      <div v-else-if="mrs.length === 0" class="text-center py-16">
+        <div v-else-if="mrs.length === 0" class="text-center py-16">
         <div class="text-gh-muted text-4xl mb-4">~</div>
         <p class="text-gh-muted text-lg">No merge requests</p>
       </div>
-      <div v-else class="max-w-4xl mx-auto px-8 py-4 space-y-3">
+        <div v-else class="max-w-4xl mx-auto px-8 py-4 space-y-3">
         <div v-for="mr in mrs" :key="mr.id" @click="$router.push(`/${owner}/${repo}/mr/${mr.id}`)"
           class="bg-gh-surface border border-gh-border rounded-gh p-4 cursor-pointer hover:border-gh-accent transition-colors">
           <div class="flex items-start justify-between">

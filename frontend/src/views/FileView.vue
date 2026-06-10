@@ -17,8 +17,7 @@ func main() {
 \tfmt.Println("Hello, gitua!")
 }
 `)
-const lines = computed(() => code.value.split('
-'))
+const lines = computed(() => code.value.split("\n"))
 
 const goKeywords = new Set(['package', 'import', 'func', 'type', 'struct', 'interface', 'var', 'const', 'return', 'if', 'else', 'for', 'range', 'switch', 'case', 'default', 'go', 'defer', 'chan', 'map', 'string', 'int', 'bool', 'error', 'nil', 'true', 'false', 'make', 'new', 'append'])
 

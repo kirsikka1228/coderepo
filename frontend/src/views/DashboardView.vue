@@ -31,12 +31,12 @@ function goToRepo(r) { router.push(`/${r.owner}/${r.name}`) }
           <div class="h-3 bg-gh-border rounded w-3/4"></div>
         </div>
       </div>
-      <div v-else-if="repos.length === 0" class="text-center py-16">
+        <div v-else-if="repos.length === 0" class="text-center py-16">
         <div class="text-gh-muted text-4xl mb-4">~</div>
         <p class="text-gh-muted text-lg">No repositories yet</p>
         <p class="text-gh-muted text-sm mt-1">Create one to get started</p>
       </div>
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <article v-for="r in repos" :key="r.id" @click="goToRepo(r)"
             class="bg-gh-surface border border-gh-border rounded-gh p-5 cursor-pointer hover:border-gh-accent hover:-translate-y-0.5 transition-all duration-150 shadow-sm">
             <div class="flex items-start justify-between mb-2">
