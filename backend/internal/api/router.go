@@ -4,6 +4,7 @@ import (
 	"gitua/internal/middleware"
 	"gitua/internal/service"
 
+	"time"
 	"github.com/gin-gonic/gin"
 )
 
@@ -37,6 +38,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 	{
 		// 🔓 A. 开放接口：登录与注册
 		authGroup := v1.Group("/auth")
+		authGroup.Use(middleware.RateLimit(5, 1*time.Minute))
 		{
 			authGroup.POST("/register", authHandler.RegisterHandler)
 			authGroup.POST("/login", authHandler.LoginHandler)

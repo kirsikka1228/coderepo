@@ -14,6 +14,8 @@ import (
 	"gitua/internal/api"
 	"gitua/internal/config"
 	"gitua/internal/repository"
+	"gitua/pkg/logger"
+
 	"gitua/internal/task"
 
 	"gitua/internal/service"
@@ -24,6 +26,7 @@ func main() {
 
 	// 1. 初始化全局配置层
 	config.LoadConfig("configs/config.yaml")
+	logger.Init()
 
 	// 2. 基础设施连接与检测
 	db := repository.InitDB()
@@ -32,6 +35,7 @@ func main() {
 	}
 
 	minioClient := repository.InitMinio()
+	repository.InitRedis()
 	if minioClient == nil {
 		log.Fatalf("❌ 关键性异常：MinIO 对象存储桶验证失败，阻断程序启动！")
 	}
