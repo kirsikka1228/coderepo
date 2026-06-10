@@ -42,6 +42,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		{
 			authGroup.POST("/register", authHandler.RegisterHandler)
 			authGroup.POST("/login", authHandler.LoginHandler)
+		authGroup.POST("/refresh", authHandler.RefreshHandler)
 		}
 
 		// SonarQube webhook callback - public endpoint, outside auth group
@@ -78,6 +79,17 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 
 			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
 			repoGroup.GET("/:id/tree", middleware.RequireRepoRole("reporter"), repoHandler.GetFileTreeHandler)
+		
+		// Branch operations
+		repoGroup.POST("/:id/branches", middleware.RequireRepoRole("developer"), repoHandler.CreateBranchHandler)
+		repoGroup.DELETE("/:id/branches/:branch_name", middleware.RequireRepoRole("maintainer"), repoHandler.DeleteBranchHandler)
+
+		// Repository settings
+		repoGroup.PUT("/:id", middleware.RequireRepoRole("owner"), repoHandler.UpdateRepoHandler)
+
+		// Web IDE commit
+		repoGroup.POST("/:id/commit", middleware.RequireRepoRole("developer"), repoHandler.CommitFileHandler)
+
 		repoGroup.GET("/:id/blob", middleware.RequireRepoRole("reporter"), repoHandler.GetFileBlobHandler)
 
 		repoGroup.POST("/:id/files/init", middleware.RequireRepoRole("developer"), fileHandler.InitUploadHandler)

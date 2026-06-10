@@ -38,7 +38,8 @@ type LoginReq struct {
 
 // LoginResp 登录成功返回的脱敏资料与 Token
 type LoginResp struct {
-	Token string     `json:"token"`
+	Token        string
+	RefreshToken string     `json:"token"`
 	User  model.User `json:"user"`
 }
 
@@ -116,8 +117,50 @@ func (s *AuthService) Login(ctx context.Context, req LoginReq) (*LoginResp, erro
 		return nil, errors.New("生成身份令牌失败")
 	}
 
-	return &LoginResp{
-		Token: signedToken,
-		User:  user,
-	}, nil
+	return s.generateTokenPair(user)
+}
+
+
+// RefreshToken validates a refresh token and issues a new access+refresh pair
+func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenStr string) (*LoginResp, error) {
+	claims := &CustomClaims{}
+	token, err := jwt.ParseWithClaims(refreshTokenStr, claims, func(t *jwt.Token) (interface{}, error) {
+		return []byte(config.GlobalConfig.JWT.Secret), nil
+	})
+	if err != nil || !token.Valid || claims.Issuer != "gitua-refresh" {
+		return nil, errors.New("invalid or expired refresh token")
+	}
+	var user model.User
+	if err := s.DB.WithContext(ctx).First(&user, claims.UserID).Error; err != nil {
+		return nil, errors.New("user not found")
+	}
+	return s.generateTokenPair(user)
+}
+
+// generateTokenPair issues both access and refresh tokens
+func (s *AuthService) generateTokenPair(user model.User) (*LoginResp, error) {
+	jwtCfg := config.GlobalConfig.JWT
+	accessClaims := CustomClaims{
+		UserID: user.ID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Duration(jwtCfg.ExpireHours) * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:    "gitua-auth",
+		},
+	}
+	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)
+	signedAccess, _ := accessToken.SignedString([]byte(jwtCfg.Secret))
+
+	refreshClaims := CustomClaims{
+		UserID: user.ID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().AddDate(0, 0, jwtCfg.RefreshExpireDays)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Issuer:    "gitua-refresh",
+		},
+	}
+	refreshToken := jwt.NewWithClaims(jwt.SigningMethodHS256, refreshClaims)
+	signedRefresh, _ := refreshToken.SignedString([]byte(jwtCfg.Secret))
+
+	return &LoginResp{Token: signedAccess, RefreshToken: signedRefresh, User: user}, nil
 }

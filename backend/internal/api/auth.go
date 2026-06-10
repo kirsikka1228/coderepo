@@ -46,3 +46,21 @@ func (h *AuthHandler) LoginHandler(c *gin.Context) {
 
 	response.Success(c, resp)
 }
+
+
+// RefreshHandler handles POST /auth/refresh
+func (h *AuthHandler) RefreshHandler(c *gin.Context) {
+	var req struct {
+		RefreshToken string \`json:"refresh_token" binding:"required"\`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	resp, err := h.authService.RefreshToken(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		response.Fail(c, 401, err.Error())
+		return
+	}
+	response.Success(c, resp)
+}

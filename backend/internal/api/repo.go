@@ -25,6 +25,10 @@ type RepoServiceInterface interface {
 	GetFileBlob(ctx context.Context, repoID uint, branch, filePath string) ([]byte, error)
 	DeleteRepository(ctx context.Context, repoID uint, userID uint) error
 	RestoreRepository(ctx context.Context, repoID uint) error
+	CreateBranch(ctx context.Context, repoID uint, branchName, baseRef string) error
+	DeleteBranch(ctx context.Context, repoID uint, branchName string) error
+	UpdateRepository(ctx context.Context, repoID uint, userID uint, req service.UpdateRepoReq) error
+	CommitFile(ctx context.Context, repoID uint, userID uint, req service.CommitFileReq) error
 }
 
 type RepoHandler struct {
@@ -221,4 +225,66 @@ func (h *RepoHandler) GetFileBlobHandler(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, "text/plain; charset=utf-8", data)
+}
+
+
+// CreateBranchHandler handles POST /repositories/:id/branches
+func (h *RepoHandler) CreateBranchHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	var req struct {
+		BranchName string \`json:"branch_name" binding:"required"\`
+		BaseRef    string \`json:"base_ref" binding:"required"\`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	if err := h.repoService.CreateBranch(c.Request.Context(), uint(repoID), req.BranchName, req.BaseRef); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "branch created")
+}
+
+// DeleteBranchHandler handles DELETE /repositories/:id/branches/:branch_name
+func (h *RepoHandler) DeleteBranchHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	branchName := c.Param("branch_name")
+	if err := h.repoService.DeleteBranch(c.Request.Context(), uint(repoID), branchName); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "branch deleted")
+}
+
+// UpdateRepoHandler handles PUT /repositories/:id
+func (h *RepoHandler) UpdateRepoHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	var req service.UpdateRepoReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	if err := h.repoService.UpdateRepository(c.Request.Context(), uint(repoID), userID, req); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "repository updated")
+}
+
+// CommitFileHandler handles POST /repositories/:id/commit
+func (h *RepoHandler) CommitFileHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	var req service.CommitFileReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	if err := h.repoService.CommitFile(c.Request.Context(), uint(repoID), userID, req); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "file committed")
 }

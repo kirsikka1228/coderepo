@@ -539,3 +539,115 @@ func (s *RepoService) GetFileBlob(ctx context.Context, repoID uint, branch, file
 	}
 	return []byte(blobData), nil
 }
+
+
+// CreateBranch creates a new branch from the given base ref
+func (s *RepoService) CreateBranch(ctx context.Context, repoID uint, branchName, baseRef string) error {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+	}
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return fmt.Errorf("open repo failed: %%w", err)
+	}
+	var hash plumbing.Hash
+	if plumbing.IsHash(baseRef) {
+		hash = plumbing.NewHash(baseRef)
+	} else {
+		ref, err := repoObj.Reference(plumbing.NewBranchReferenceName(baseRef), true)
+		if err != nil {
+			return fmt.Errorf("base ref not found: %%s", baseRef)
+		}
+		hash = ref.Hash()
+	}
+	newRef := plumbing.NewHashReference(plumbing.NewBranchReferenceName(branchName), hash)
+	return repoObj.Storer.SetReference(newRef)
+}
+
+// DeleteBranch removes a branch reference (prevents deleting HEAD)
+func (s *RepoService) DeleteBranch(ctx context.Context, repoID uint, branchName string) error {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+	}
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return fmt.Errorf("open repo failed: %%w", err)
+	}
+	headRef, err := repoObj.Head()
+	if err == nil && headRef.Name().Short() == branchName {
+		return fmt.Errorf("%%w: cannot delete the default branch", perrors.ErrForbidden)
+	}
+	return repoObj.Storer.RemoveReference(plumbing.NewBranchReferenceName(branchName))
+}
+
+
+// UpdateRepoReq is the request body for updating repository settings
+type UpdateRepoReq struct {
+	Description *string \`json:"description"\`
+	IsPrivate   *bool   \`json:"is_private"\`
+}
+
+// UpdateRepository modifies repo metadata (description, visibility). Owner only.
+func (s *RepoService) UpdateRepository(ctx context.Context, repoID, userID uint, req UpdateRepoReq) error {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+	}
+	if repo.OwnerID != userID {
+		return fmt.Errorf("%%w: only owner can update settings", perrors.ErrForbidden)
+	}
+	updates := map[string]interface{}{}
+	if req.Description != nil { updates["description"] = *req.Description }
+	if req.IsPrivate != nil { updates["is_private"] = *req.IsPrivate }
+	return s.DB.WithContext(ctx).Model(&repo).Updates(updates).Error
+}
+
+
+// CommitFileReq is the request for Web IDE file editing
+type CommitFileReq struct {
+	Branch   string \`json:"branch" binding:"required"\`
+	FilePath string \`json:"file_path" binding:"required"\`
+	Content  string \`json:"content" binding:"required"\`
+	Message  string \`json:"message" binding:"required"\`
+	BaseHash string \`json:"base_hash" binding:"required"\`
+}
+
+// CommitFile writes file content and creates a commit with optimistic locking
+func (s *RepoService) CommitFile(ctx context.Context, repoID, userID uint, req CommitFileReq) error {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+	}
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return fmt.Errorf("open repo failed: %%w", err)
+	}
+	branchRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(req.Branch), true)
+	if err != nil {
+		return fmt.Errorf("branch not found: %%s", req.Branch)
+	}
+	if branchRef.Hash().String() != req.BaseHash {
+		return fmt.Errorf("%%w: file was modified by another user, please refresh and retry", perrors.ErrConflict)
+	}
+	wt, err := repoObj.Worktree()
+	if err != nil {
+		return fmt.Errorf("worktree failed: %%w", err)
+	}
+	fullPath := repoDiskPath + "/" + req.FilePath
+	os.MkdirAll(fullPath[:len(fullPath)-len(req.FilePath)+strings.LastIndex(req.FilePath, "/")], 0755)
+	os.WriteFile(fullPath, []byte(req.Content), 0644)
+	wt.Add(req.FilePath)
+	var user model.User
+	if s.DB.WithContext(ctx).First(&user, userID).Error != nil {
+		user.Nickname = "unknown"
+	}
+	_, err = wt.Commit(req.Message, &gogit.CommitOptions{
+		Author: &object.Signature{Name: user.Nickname, Email: user.Email, When: time.Now()},
+	})
+	return err
+}
