@@ -37,13 +37,15 @@ func main() {
 	// 3. 激活异步 Webhook 分发事件总线
 	service.InitEventBus()
 
+	pathResolver := repository.NewRepoPathResolver()
+
 	// 4. 装配具体的业务 Service 实例给 api.RouterConfig
 	routerConfig := api.RouterConfig{
 		AuthSvc:    service.AuthService{},     // 实体结构体
 		FileSvc:    service.FileService{},     // 实体结构体
-		RepoSvc:    &service.RepoService{},    // 指针类型实现接口
+		RepoSvc:    &service.RepoService{pathResolver: pathResolver},    // 指针类型实现接口
 		MemberSvc:  &service.MemberService{},  // 指针类型实现接口
-		MRSvc:      &service.MRService{},      // 指针类型实现接口
+		MRSvc:      &service.MRService{pathResolver: pathResolver},      // 指针类型实现接口
 		ReleaseSvc: &service.ReleaseService{}, // 指针类型实现接口
 		WebhookSvc: &service.WebhookService{}, // 指针类型实现接口
 		SSHKeySvc:  &service.SSHKeyService{},  // 指针类型实现接口

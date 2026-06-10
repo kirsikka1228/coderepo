@@ -17,6 +17,7 @@ type Config struct {
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Minio    MinioConfig    `mapstructure:"minio"`
 	JWT      JWTConfig      `mapstructure:"jwt"`
+	Storage  StorageConfig  `mapstructure:"storage"`
 }
 
 type ServerConfig struct {
@@ -76,4 +77,8 @@ func LoadConfig(configPath string) *Config {
 type JWTConfig struct {
 	Secret      string `mapstructure:"secret"`
 	ExpireHours int    `mapstructure:"expire_hours"`
+}
+
+type StorageConfig struct {
+	BasePath string `mapstructure:"base_path"`
 }

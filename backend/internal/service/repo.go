@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings" // ✨ 新增：用于标准切分 Diff 文本行
 	"time"
 
@@ -18,7 +17,10 @@ import (
 	"gorm.io/gorm"
 )
 
-type RepoService struct{}
+
+type RepoService struct {
+	pathResolver *repository.RepoPathResolver
+}
 
 type CreateRepoReq struct {
 	Name        string `json:"name" binding:"required,min=1,max=100"`
@@ -29,8 +31,7 @@ type CreateRepoReq struct {
 
 // CreateRepository 🛡️ 工业级双向事务：本地裸仓库初始化与持久化
 func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (*model.Repository, error) {
-	basePath := "./data/repos"
-	repoDiskPath := filepath.Join(basePath, fmt.Sprintf("owner_%d", req.OwnerID), fmt.Sprintf("%s.git", req.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(req.OwnerID, req.Name)
 
 	var exist model.Repository
 	err := repository.DB.WithContext(ctx).
@@ -120,7 +121,7 @@ func (s *RepoService) GetRepositoryBranches(ctx context.Context, repoID uint) ([
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -164,7 +165,7 @@ func (s *RepoService) GetRepositoryCommits(ctx context.Context, repoID uint, bra
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -229,7 +230,7 @@ func (s *RepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fromHa
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开物理仓库失败: %v", err)

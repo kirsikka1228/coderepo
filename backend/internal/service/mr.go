@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"gitua/internal/model"
 	"gitua/internal/repository"
@@ -14,7 +13,10 @@ import (
 	"gorm.io/gorm"
 )
 
-type MRService struct{}
+
+type MRService struct {
+	pathResolver *repository.RepoPathResolver
+}
 
 type CreateMRReq struct {
 	Title        string `json:"title" binding:"required,min=1,max=255"`
@@ -52,7 +54,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("目标代码仓库不存在")
 	}
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -124,7 +126,7 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 
 	var repo model.Repository
 	_ = repository.DB.WithContext(ctx).First(&repo, repoID)
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -194,7 +196,7 @@ func (s *MRService) GetMergeRequestDetail(ctx context.Context, repoID, mrID uint
 	// 🛠️ 硬核底层物理演算：逆向比对两端分支树差异计算 Patch
 	var repo model.Repository
 	_ = repository.DB.WithContext(ctx).First(&repo, repoID)
-	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
+	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	diffPatchStr := "暂无改动差异或无法提取物理变更"
 	if repoObj, err := gogit.PlainOpen(repoDiskPath); err == nil {

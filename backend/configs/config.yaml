@@ -27,3 +27,6 @@ minio:
 jwt:
   secret: "gitua_super_secret_key_2026_!@#"
   expire_hours: 24
+
+storage:
+  base_path: "./data/repos"
