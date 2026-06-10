@@ -19,6 +19,7 @@ Thumbs.db
 .project
 .settings/
 *.sublime-workspace
+CLAUDE.md
 
 # ==========================================
 # 3. Go 后端相关 (backend/)
