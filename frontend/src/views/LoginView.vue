@@ -29,6 +29,9 @@ async function handleLogin() {
         <p class="text-gh-muted text-sm mt-1">Sign in to your account</p>
       </div>
       <form @submit.prevent="handleLogin" class="space-y-4">
+        <div v-if="loading" class="flex justify-center py-2">
+          <div class="w-5 h-5 border-2 border-gh-accent/30 border-t-gh-accent rounded-full animate-spin"></div>
+        </div>
         <div>
           <label class="block text-sm font-medium text-gh-text mb-1">Email</label>
           <input v-model="email" type="email" required

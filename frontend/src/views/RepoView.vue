@@ -19,6 +19,7 @@ const files = ref([
 ])
 
 const tabs = ['Files', 'Commits', 'MRs']
+const loading = ref(false)
 const activeTab = ref('Files')
 </script>
 <template>
@@ -41,7 +42,15 @@ const activeTab = ref('Files')
         </div>
       </div>
       <div class="max-w-5xl mx-auto px-8 py-4">
-        <div class="flex items-center gap-3 mb-4">
+        <div v-if="loading" class="flex justify-center py-12">
+        <div class="w-8 h-8 border-2 border-gh-accent/30 border-t-gh-accent rounded-full animate-spin"></div>
+      </div>
+      <div v-else-if="files.length === 0" class="text-center py-16">
+        <div class="text-gh-muted text-4xl mb-4">~/</div>
+        <p class="text-gh-muted text-lg">Empty directory</p>
+      </div>
+      <div v-else>
+      <div class="flex items-center gap-3 mb-4">
           <GitBranch class="w-4 h-4 text-gh-muted" />
           <select v-model="branch" class="text-sm border border-gh-border rounded-gh px-2 py-1 bg-gh-surface text-gh-text">
             <option>main</option><option>develop</option>

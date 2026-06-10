@@ -17,7 +17,17 @@ func main() {
 \tfmt.Println("Hello, gitua!")
 }
 `)
-const lines = computed(() => code.value.split('\n'))
+const lines = computed(() => code.value.split('
+'))
+
+const goKeywords = new Set(['package', 'import', 'func', 'type', 'struct', 'interface', 'var', 'const', 'return', 'if', 'else', 'for', 'range', 'switch', 'case', 'default', 'go', 'defer', 'chan', 'map', 'string', 'int', 'bool', 'error', 'nil', 'true', 'false', 'make', 'new', 'append'])
+
+function highlightLine(line) {
+  let html = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const words = html.split(/(\s+|"|'|`|\(|\)|{|}|\[|\]|\.|,|:)/)
+  return words.map(w => goKeywords.has(w) ? '<span class="text-gh-accent font-medium">' + w + '</span>' :
+    /^"|^'|^`$/.test(w) ? '<span class="text-gh-success">' + w + '</span>' : w).join('')
+}
 </script>
 <template>
   <div class="flex h-screen">
@@ -38,7 +48,7 @@ const lines = computed(() => code.value.split('\n'))
             <table class="w-full">
               <tr v-for="(line, i) in lines" :key="i" class="hover:bg-gh-bg">
                 <td class="text-right text-gh-muted text-xs select-none pr-4 pl-4 py-0.5 min-w-[50px] align-top border-r border-gh-border">{{ i + 1 }}</td>
-                <td class="pl-4 py-0.5 whitespace-pre-wrap break-all"><span class="text-[#0550ae]">package</span> <span class="text-gh-text">main</span></td>
+                <td class="pl-4 py-0.5 whitespace-pre-wrap break-all" v-html="highlightLine(line)"></td>
               </tr>
             </table>
           </div>
