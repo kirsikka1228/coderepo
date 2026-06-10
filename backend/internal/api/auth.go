@@ -13,6 +13,12 @@ type AuthHandler struct {
 	authService service.AuthService
 }
 
+// NewAuthHandler creates an AuthHandler with injected AuthService
+func NewAuthHandler(svc service.AuthService) *AuthHandler {
+	return &AuthHandler{authService: svc}
+}
+
+
 // RegisterHandler 处理用户注册
 func (h *AuthHandler) RegisterHandler(c *gin.Context) {
 	var req service.RegisterReq

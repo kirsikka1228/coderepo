@@ -19,14 +19,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// SetupAuthRouter 初始化纯净的路由用于 API 测试
+// SetupAuthRouter 初始化纯净的路由（不含 DB 的 AuthService）
 func SetupAuthRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-
-	handler := &api.AuthHandler{}
+	svc := service.NewAuthService(repository.NewDBStore(repository.DB))
+	handler := api.NewAuthHandler(*svc)
 	r.POST("/api/v1/auth/register", handler.RegisterHandler)
 	r.POST("/api/v1/auth/login", handler.LoginHandler)
+	r.POST("/api/v1/auth/refresh", handler.RefreshHandler)
 	return r
 }
 
