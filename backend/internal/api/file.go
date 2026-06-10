@@ -15,6 +15,12 @@ type FileHandler struct {
 	fileService service.FileService
 }
 
+// NewFileHandler creates a FileHandler with injected FileService
+func NewFileHandler(svc service.FileService) *FileHandler {
+	return &FileHandler{fileService: svc}
+}
+
+
 // InitUploadHandler 处理分块上传的初始化与秒传预检请求（已注入租户隔离）
 func (h *FileHandler) InitUploadHandler(c *gin.Context) {
 	// 1. 从 JWT 中间件上下文中提取绝对合法的当前用户 ID
