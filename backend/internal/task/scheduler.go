@@ -1,4 +1,4 @@
-﻿package task
+package task
 
 import (
 	"encoding/json"
@@ -36,6 +36,11 @@ func (s *Scheduler) Start() {
 	purgePayload, _ := json.Marshal(RepoPurgePayload{RetentionDays: 15})
 	purgeTask := asynq.NewTask(TypeRepoPurge, purgePayload)
 	s.scheduler.Register("0 3 * * *", purgeTask)
+
+	
+	// Check for stuck SonarQube scans every 5 minutes
+	timeoutTask := asynq.NewTask("sonar:scan:timeout_check", nil)
+	s.scheduler.Register("@every 5m", timeoutTask)
 
 	log.Println("[scheduler] periodic tasks registered: orphan cleanup (@every 1h), repo purge (daily 3am)")
 	go func() {

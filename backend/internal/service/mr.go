@@ -12,7 +12,11 @@ import (
 
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"log"
 	"gorm.io/gorm"
+	"github.com/hibiken/asynq"
+
+	"gitua/internal/task"
 )
 
 
@@ -94,6 +98,18 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 		return nil, fmt.Errorf("合并请求单据创建失败: %v", err)
 	}
 
+
+	// Enqueue SonarQube scan asynchronously
+	taskClient := task.NewClient()
+	scanPayload := task.SonarScanPayload{
+		RepoID:     repoID,
+		MRID:       mr.ID,
+		ProjectKey: fmt.Sprintf("gitua:repo:%d", repoID),
+	}
+	if enqErr := taskClient.Enqueue(task.TypeSonarScan, scanPayload, asynq.MaxRetry(3)); enqErr != nil {
+		log.Printf("Failed to enqueue sonar scan for MR %d: %v", mr.ID, enqErr)
+	}
+	taskClient.Close()
 	return &mr, nil
 }
 

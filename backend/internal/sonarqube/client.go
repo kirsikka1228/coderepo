@@ -1,7 +1,8 @@
-package sonarqube
+﻿package sonarqube
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -29,4 +30,57 @@ func NewClient(baseURL, token string) *Client {
 func (c *Client) AuthHeader() string {
 	auth := base64.StdEncoding.EncodeToString([]byte(c.Token + ":"))
 	return fmt.Sprintf("Basic %s", auth)
+}
+
+// TriggerScanResponse is the SonarQube API response for a scan trigger
+type TriggerScanResponse struct {
+	Task struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	} `json:"task"`
+}
+
+// TriggerScan sends a scan request to SonarQube via its web API
+func (c *Client) TriggerScan(projectKey, branch string) (*TriggerScanResponse, error) {
+	url := fmt.Sprintf("%s/api/ce/submit?projectKey=%s&name=%s", c.BaseURL, projectKey, branch)
+	req, _ := http.NewRequest("POST", url, nil)
+	req.Header.Set("Authorization", c.AuthHeader())
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sonarqube scan trigger failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	var result TriggerScanResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// QualityGateStatusResponse is the SonarQube quality gate status for a project
+type QualityGateStatusResponse struct {
+	ProjectStatus struct {
+		Status string `json:"status"` // OK, ERROR, WARN
+	} `json:"projectStatus"`
+}
+
+// GetQualityGateStatus queries the current quality gate status for a project
+func (c *Client) GetQualityGateStatus(projectKey string) (*QualityGateStatusResponse, error) {
+	url := fmt.Sprintf("%s/api/qualitygates/project_status?projectKey=%s", c.BaseURL, projectKey)
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", c.AuthHeader())
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var result QualityGateStatusResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
 }

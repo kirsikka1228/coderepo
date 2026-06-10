@@ -3,12 +3,14 @@
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"time"
 
 	"gitua/internal/config"
 	"gitua/internal/model"
 	"gitua/internal/repository"
+	"gitua/internal/sonarqube"
 
 	"github.com/hibiken/asynq"
 	minio "github.com/minio/minio-go/v7"
@@ -76,8 +78,63 @@ func HandleRepoPurge(ctx context.Context, t *asynq.Task) error {
 	return nil
 }
 
-// HandleSonarScan triggers a SonarQube code quality scan (stub — implemented in M3)
+// HandleSonarScan triggers a SonarQube scan and updates the MR quality gate status
 func HandleSonarScan(ctx context.Context, t *asynq.Task) error {
-	log.Println("[sonar:scan] received scan task (handler pending full implementation in M3)")
+	var p SonarScanPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return err
+	}
+
+	cfg := config.GlobalConfig.SonarQube
+	if cfg.BaseURL == "" {
+		log.Println("[sonar:scan] SonarQube not configured, skipping")
+		return nil
+	}
+
+	sq := sonarqube.NewClient(cfg.BaseURL, cfg.AuthToken)
+	_, err := sq.TriggerScan(p.ProjectKey, fmt.Sprintf("mr-%d", p.MRID))
+	if err != nil {
+		repository.DB.Model(&model.MergeRequest{}).Where("id = ?", p.MRID).
+			Update("quality_gate_status", "error")
+		log.Printf("[sonar:scan] scan trigger failed for MR %d: %v", p.MRID, err)
+		return err
+	}
+
+	repository.DB.Model(&model.MergeRequest{}).Where("id = ?", p.MRID).
+		Update("quality_gate_status", "scanning")
+
+	log.Printf("[sonar:scan] scan triggered for repo %d, MR %d", p.RepoID, p.MRID)
+	return nil
+}
+
+// HandleScanTimeoutCheck polls SonarQube for MRs stuck in "scanning" state > 10 minutes
+func HandleScanTimeoutCheck(ctx context.Context, t *asynq.Task) error {
+	cfg := config.GlobalConfig.SonarQube
+	if cfg.BaseURL == "" {
+		return nil
+	}
+
+	cutoff := time.Now().Add(-10 * time.Minute)
+	var mrs []model.MergeRequest
+	repository.DB.WithContext(ctx).
+		Where("quality_gate_status = ? AND updated_at < ?", "scanning", cutoff).
+		Find(&mrs)
+
+	sq := sonarqube.NewClient(cfg.BaseURL, cfg.AuthToken)
+	for _, mr := range mrs {
+		status, err := sq.GetQualityGateStatus(fmt.Sprintf("gitua:repo:%d", mr.RepositoryID))
+		if err != nil {
+			repository.DB.Model(&mr).Update("quality_gate_status", "error")
+			continue
+		}
+		switch status.ProjectStatus.Status {
+		case "OK":
+			repository.DB.Model(&mr).Update("quality_gate_status", "pass")
+		case "ERROR", "WARN":
+			repository.DB.Model(&mr).Update("quality_gate_status", "fail")
+		}
+	}
+
+	log.Printf("[sonar:timeout] checked %d stuck MRs", len(mrs))
 	return nil
 }

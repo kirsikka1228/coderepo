@@ -48,6 +48,7 @@ func (s *Server) RegisterAllHandlers() {
 	s.mux.HandleFunc(TypeOrphanCleanup, HandleOrphanCleanup)
 	s.mux.HandleFunc(TypeRepoPurge, HandleRepoPurge)
 	s.mux.HandleFunc(TypeSonarScan, HandleSonarScan)
+	s.mux.HandleFunc("sonar:scan:timeout_check", HandleScanTimeoutCheck)
 }
 
 // Shutdown gracefully stops the server
