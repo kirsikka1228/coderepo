@@ -243,7 +243,7 @@ func (s *FileService) DeleteFile(ctx context.Context, repoID uint, fileID uint, 
 	}
 	var meta model.FileMetadata
 	if err := s.DB.WithContext(ctx).Where("id = ? AND repository_id = ?", fileID, repoID).First(&meta).Error; err != nil {
-		return fmt.Errorf("%%w: file not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: file not found", perrors.ErrNotFound)
 	}
 	return s.DB.WithContext(ctx).Delete(&meta).Error
 }
@@ -262,7 +262,7 @@ func (s *FileService) RenameFile(ctx context.Context, repoID uint, fileID uint, 
 func (s *FileService) DownloadFile(ctx context.Context, repoID uint, fileID uint) (io.ReadCloser, string, error) {
 	var meta model.FileMetadata
 	if err := s.DB.WithContext(ctx).Where("id = ? AND repository_id = ? AND status = ?", fileID, repoID, "completed").First(&meta).Error; err != nil {
-		return nil, "", fmt.Errorf("%%w: file not found", perrors.ErrNotFound)
+		return nil, "", fmt.Errorf("%w: file not found", perrors.ErrNotFound)
 	}
 	obj, err := repository.MinioClient.GetObject(ctx, config.GlobalConfig.Minio.BucketName, meta.MinioObjectName, minio.GetObjectOptions{})
 	if err != nil {

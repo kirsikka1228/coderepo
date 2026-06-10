@@ -540,12 +540,12 @@ func (s *RepoService) GetFileBlob(ctx context.Context, repoID uint, branch, file
 func (s *RepoService) CreateBranch(ctx context.Context, repoID uint, branchName, baseRef string) error {
 	var repo model.Repository
 	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
-		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
 	}
 	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
-		return fmt.Errorf("open repo failed: %%w", err)
+		return fmt.Errorf("open repo failed: %w", err)
 	}
 	var hash plumbing.Hash
 	if plumbing.IsHash(baseRef) {
@@ -553,7 +553,7 @@ func (s *RepoService) CreateBranch(ctx context.Context, repoID uint, branchName,
 	} else {
 		ref, err := repoObj.Reference(plumbing.NewBranchReferenceName(baseRef), true)
 		if err != nil {
-			return fmt.Errorf("base ref not found: %%s", baseRef)
+			return fmt.Errorf("base ref not found: %s", baseRef)
 		}
 		hash = ref.Hash()
 	}
@@ -565,16 +565,16 @@ func (s *RepoService) CreateBranch(ctx context.Context, repoID uint, branchName,
 func (s *RepoService) DeleteBranch(ctx context.Context, repoID uint, branchName string) error {
 	var repo model.Repository
 	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
-		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
 	}
 	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
-		return fmt.Errorf("open repo failed: %%w", err)
+		return fmt.Errorf("open repo failed: %w", err)
 	}
 	headRef, err := repoObj.Head()
 	if err == nil && headRef.Name().Short() == branchName {
-		return fmt.Errorf("%%w: cannot delete the default branch", perrors.ErrForbidden)
+		return fmt.Errorf("%w: cannot delete the default branch", perrors.ErrForbidden)
 	}
 	return repoObj.Storer.RemoveReference(plumbing.NewBranchReferenceName(branchName))
 }
@@ -589,10 +589,10 @@ type UpdateRepoReq struct {
 func (s *RepoService) UpdateRepository(ctx context.Context, repoID, userID uint, req UpdateRepoReq) error {
 	var repo model.Repository
 	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
-		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
 	}
 	if repo.OwnerID != userID {
-		return fmt.Errorf("%%w: only owner can update settings", perrors.ErrForbidden)
+		return fmt.Errorf("%w: only owner can update settings", perrors.ErrForbidden)
 	}
 	updates := map[string]interface{}{}
 	if req.Description != nil {
@@ -617,23 +617,23 @@ type CommitFileReq struct {
 func (s *RepoService) CommitFile(ctx context.Context, repoID, userID uint, req CommitFileReq) error {
 	var repo model.Repository
 	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
-		return fmt.Errorf("%%w: repository not found", perrors.ErrNotFound)
+		return fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
 	}
 	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
-		return fmt.Errorf("open repo failed: %%w", err)
+		return fmt.Errorf("open repo failed: %w", err)
 	}
 	branchRef, err := repoObj.Reference(plumbing.NewBranchReferenceName(req.Branch), true)
 	if err != nil {
-		return fmt.Errorf("branch not found: %%s", req.Branch)
+		return fmt.Errorf("branch not found: %s", req.Branch)
 	}
 	if branchRef.Hash().String() != req.BaseHash {
-		return fmt.Errorf("%%w: file was modified by another user, please refresh and retry", perrors.ErrConflict)
+		return fmt.Errorf("%w: file was modified by another user, please refresh and retry", perrors.ErrConflict)
 	}
 	wt, err := repoObj.Worktree()
 	if err != nil {
-		return fmt.Errorf("worktree failed: %%w", err)
+		return fmt.Errorf("worktree failed: %w", err)
 	}
 	fullPath := repoDiskPath + "/" + req.FilePath
 	os.MkdirAll(fullPath[:len(fullPath)-len(req.FilePath)+strings.LastIndex(req.FilePath, "/")], 0755)

@@ -51,6 +51,11 @@ func (m *MockMRService) MergeMR(ctx context.Context, repoID uint, mrID uint, use
 	return args.Error(0)
 }
 
+func (m *MockMRService) ForceMergeMR(ctx context.Context, repoID uint, mrID uint, userID uint, reason string) error {
+	args := m.Called(ctx, repoID, mrID, userID, reason)
+	return args.Error(0)
+}
+
 func (m *MockMRService) UpsertBranchProtection(ctx context.Context, repoID uint, req service.SetProtectionReq) error {
 	args := m.Called(ctx, repoID, req)
 	return args.Error(0)

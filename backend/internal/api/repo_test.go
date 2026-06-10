@@ -62,8 +62,55 @@ func (m *MockRepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fr
 	return nil, args.Error(1)
 }
 
+
+func (m *MockRepoService) ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error) {
+	args := m.Called(ctx, userID)
+	return args.Get(0).([]model.Repository), args.Error(1)
+}
+
+func (m *MockRepoService) GetRepoByOwnerName(ctx context.Context, ownerName, repoName string) (*model.Repository, error) {
+	args := m.Called(ctx, ownerName, repoName)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*model.Repository), args.Error(1)
+}
+
+func (m *MockRepoService) GetFileTree(ctx context.Context, repoID uint, branch, dirPath string) ([]service.FileEntry, error) {
+	args := m.Called(ctx, repoID, branch, dirPath)
+	return args.Get(0).([]service.FileEntry), args.Error(1)
+}
+
+func (m *MockRepoService) GetFileBlob(ctx context.Context, repoID uint, branch, filePath string) ([]byte, error) {
+	args := m.Called(ctx, repoID, branch, filePath)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]byte), args.Error(1)
+}
+
 func (m *MockRepoService) DeleteRepository(ctx context.Context, repoID uint, userID uint) error {
 	args := m.Called(ctx, repoID, userID)
+	return args.Error(0)
+}
+
+func (m *MockRepoService) CreateBranch(ctx context.Context, repoID uint, branchName, baseRef string) error {
+	args := m.Called(ctx, repoID, branchName, baseRef)
+	return args.Error(0)
+}
+
+func (m *MockRepoService) DeleteBranch(ctx context.Context, repoID uint, branchName string) error {
+	args := m.Called(ctx, repoID, branchName)
+	return args.Error(0)
+}
+
+func (m *MockRepoService) UpdateRepository(ctx context.Context, repoID uint, userID uint, req service.UpdateRepoReq) error {
+	args := m.Called(ctx, repoID, userID, req)
+	return args.Error(0)
+}
+
+func (m *MockRepoService) CommitFile(ctx context.Context, repoID uint, userID uint, req service.CommitFileReq) error {
+	args := m.Called(ctx, repoID, userID, req)
 	return args.Error(0)
 }
 
