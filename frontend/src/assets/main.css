@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Shiki code block styling */
+pre.shiki {
+  @apply rounded-gh border border-gh-border p-4 overflow-auto text-sm leading-relaxed;
+  background: #f6f8fa !important;
+}
+pre.shiki code { counter-reset: line; }
+pre.shiki .line::before {
+  counter-increment: line;
+  content: counter(line);
+  @apply inline-block w-10 mr-4 text-right text-gh-muted select-none text-xs;
+}
