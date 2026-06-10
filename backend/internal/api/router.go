@@ -82,7 +82,13 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 
 		repoGroup.POST("/:id/files/init", middleware.RequireRepoRole("developer"), fileHandler.InitUploadHandler)
 			repoGroup.POST("/:id/files/chunk", middleware.RequireRepoRole("developer"), fileHandler.UploadPartHandler)
-			repoGroup.POST("/:id/files/complete", middleware.RequireRepoRole("developer"), fileHandler.CompleteUploadHandler)
+			
+		repoGroup.POST("/:id/dirs", middleware.RequireRepoRole("developer"), fileHandler.CreateDirHandler)
+		repoGroup.DELETE("/:id/files/:file_id", middleware.RequireRepoRole("developer"), fileHandler.DeleteFileHandler)
+		repoGroup.PUT("/:id/files/:file_id/rename", middleware.RequireRepoRole("developer"), fileHandler.RenameFileHandler)
+		repoGroup.GET("/:id/files/:file_id/download", middleware.RequireRepoRole("reporter"), fileHandler.DownloadFileHandler)
+
+		repoGroup.POST("/:id/files/complete", middleware.RequireRepoRole("developer"), fileHandler.CompleteUploadHandler)
 
 			// 自动化相关（对齐 automation.go 真实方法名）
 			repoGroup.POST("/:id/releases", middleware.RequireRepoRole("maintainer"), autoHandler.CreateReleaseHandler)

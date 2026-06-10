@@ -218,3 +218,55 @@ func (s *FileService) CompleteUpload(ctx context.Context, currentUserID uint, re
 
 	return err
 }
+
+
+// CreateDir creates a directory entry in the virtual file tree
+func (s *FileService) CreateDir(ctx context.Context, repoID uint, branch, dirPath, dirName string, userID uint) error {
+	if err := s.CheckRepositoryWriteAccess(ctx, repoID, userID); err != nil {
+		return err
+	}
+	meta := model.FileMetadata{
+		RepositoryID: repoID,
+		BranchName:   branch,
+		FilePath:     dirPath,
+		FileName:     dirName,
+		IsDir:        true,
+		Status:       "completed",
+	}
+	return s.DB.WithContext(ctx).Create(&meta).Error
+}
+
+// DeleteFile soft-deletes a file or directory metadata entry
+func (s *FileService) DeleteFile(ctx context.Context, repoID uint, fileID uint, userID uint) error {
+	if err := s.CheckRepositoryWriteAccess(ctx, repoID, userID); err != nil {
+		return err
+	}
+	var meta model.FileMetadata
+	if err := s.DB.WithContext(ctx).Where("id = ? AND repository_id = ?", fileID, repoID).First(&meta).Error; err != nil {
+		return fmt.Errorf("%%w: file not found", perrors.ErrNotFound)
+	}
+	return s.DB.WithContext(ctx).Delete(&meta).Error
+}
+
+// RenameFile updates the file_name of a metadata record
+func (s *FileService) RenameFile(ctx context.Context, repoID uint, fileID uint, newName string, userID uint) error {
+	if err := s.CheckRepositoryWriteAccess(ctx, repoID, userID); err != nil {
+		return err
+	}
+	return s.DB.WithContext(ctx).Model(&model.FileMetadata{}).
+		Where("id = ? AND repository_id = ?", fileID, repoID).
+		Update("file_name", newName).Error
+}
+
+// DownloadFile returns the MinIO object data for a completed file
+func (s *FileService) DownloadFile(ctx context.Context, repoID uint, fileID uint) (io.ReadCloser, string, error) {
+	var meta model.FileMetadata
+	if err := s.DB.WithContext(ctx).Where("id = ? AND repository_id = ? AND status = ?", fileID, repoID, "completed").First(&meta).Error; err != nil {
+		return nil, "", fmt.Errorf("%%w: file not found", perrors.ErrNotFound)
+	}
+	obj, err := repository.MinioClient.GetObject(ctx, config.GlobalConfig.Minio.BucketName, meta.MinioObjectName, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, "", err
+	}
+	return obj, meta.FileName, nil
+}

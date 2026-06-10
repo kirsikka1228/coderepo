@@ -106,3 +106,69 @@ func (h *FileHandler) CompleteUploadHandler(c *gin.Context) {
 
 	response.Success(c, gin.H{"status": "file upload completed successfully"})
 }
+
+
+// CreateDirHandler handles POST /repositories/:id/dirs
+func (h *FileHandler) CreateDirHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	var req struct {
+		Branch  string \`json:"branch"\`
+		DirPath string \`json:"dir_path"\`
+		DirName string \`json:"dir_name" binding:"required"\`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	if err := h.fileService.CreateDir(c.Request.Context(), uint(repoID), req.Branch, req.DirPath, req.DirName, userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "directory created")
+}
+
+// DeleteFileHandler handles DELETE /repositories/:id/files/:file_id
+func (h *FileHandler) DeleteFileHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	fileID, _ := strconv.ParseUint(c.Param("file_id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	if err := h.fileService.DeleteFile(c.Request.Context(), uint(repoID), uint(fileID), userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "file deleted")
+}
+
+// RenameFileHandler handles PUT /repositories/:id/files/:file_id/rename
+func (h *FileHandler) RenameFileHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	fileID, _ := strconv.ParseUint(c.Param("file_id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	var req struct {
+		NewName string \`json:"new_name" binding:"required"\`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	if err := h.fileService.RenameFile(c.Request.Context(), uint(repoID), uint(fileID), req.NewName, userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "file renamed")
+}
+
+// DownloadFileHandler handles GET /repositories/:id/files/:file_id/download
+func (h *FileHandler) DownloadFileHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	fileID, _ := strconv.ParseUint(c.Param("file_id"), 10, 64)
+	reader, fileName, err := h.fileService.DownloadFile(c.Request.Context(), uint(repoID), uint(fileID))
+	if err != nil {
+		response.Fail(c, 404, err.Error())
+		return
+	}
+	defer reader.Close()
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", fileName))
+	c.DataFromReader(200, -1, "application/octet-stream", reader, nil)
+}
