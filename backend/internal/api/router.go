@@ -76,7 +76,10 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
 
 			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
-			repoGroup.POST("/:id/files/init", middleware.RequireRepoRole("developer"), fileHandler.InitUploadHandler)
+			repoGroup.GET("/:id/tree", middleware.RequireRepoRole("reporter"), repoHandler.GetFileTreeHandler)
+		repoGroup.GET("/:id/blob", middleware.RequireRepoRole("reporter"), repoHandler.GetFileBlobHandler)
+
+		repoGroup.POST("/:id/files/init", middleware.RequireRepoRole("developer"), fileHandler.InitUploadHandler)
 			repoGroup.POST("/:id/files/chunk", middleware.RequireRepoRole("developer"), fileHandler.UploadPartHandler)
 			repoGroup.POST("/:id/files/complete", middleware.RequireRepoRole("developer"), fileHandler.CompleteUploadHandler)
 

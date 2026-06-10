@@ -1,17 +1,31 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 import Sidebar from '../components/Sidebar.vue'
-import { BookOpen, GitFork, Star } from 'lucide-vue-next'
+import { repoAPI } from '../api'
+import { useToastStore } from '../stores/toast'
+import { BookOpen, Star } from 'lucide-vue-next'
 
 const router = useRouter()
+const auth = useAuthStore()
+const toast = useToastStore()
 
-const loading = ref(false)
-const repos = ref([
-  { id: 1, name: 'my-project', owner: 'lonius', description: 'A full-stack web application built with Vue and Go', language: 'Vue', updated: '2 hours ago', stars: 3, isPrivate: false },
-  { id: 2, name: 'gitua', owner: 'lonius', description: 'Self-hosted Git platform with code quality integration', language: 'Go', updated: '5 min ago', stars: 12, isPrivate: false },
-  { id: 3, name: 'internal-tools', owner: 'lonius', description: 'Internal developer tooling', language: 'Python', updated: '1 day ago', stars: 1, isPrivate: true },
-])
+const loading = ref(true)
+const repos = ref([])
+
+onMounted(async () => {
+  try {
+    const { data } = await repoAPI.list()
+    repos.value = (data.data || []).map(r => ({
+      id: r.id, name: r.name, owner: auth.user?.nickname || 'me',
+      description: r.description || '', is_private: r.is_private,
+      updated: r.updated_at, language: '-'
+    }))
+  } catch (e) {
+    toast.error('Failed to load repositories')
+  } finally { loading.value = false }
+})
 
 function goToRepo(r) { router.push(`/${r.owner}/${r.name}`) }
 </script>
@@ -50,7 +64,7 @@ function goToRepo(r) { router.push(`/${r.owner}/${r.name}`) }
             <div class="flex items-center gap-4 text-xs text-gh-muted">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-gh-accent"></span>{{ r.language }}</span>
               <span class="flex items-center gap-1"><Star class="w-3.5 h-3.5" />{{ r.stars }}</span>
-              <span>{{ r.updated }}</span>
+              <span>{{ r.updated?.slice(0,10) }}</span>
             </div>
           </article>
         </div>

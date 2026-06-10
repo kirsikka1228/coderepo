@@ -397,3 +397,145 @@ func (s *RepoService) PurgeExpiredRepositories(ctx context.Context, retentionDay
 
 	return purged, nil
 }
+
+
+// ListRepositories returns all repositories owned by or accessible to the given user
+func (s *RepoService) ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error) {
+	var repoIDs []uint
+	// Get repos where user is a member
+	s.DB.WithContext(ctx).Model(&model.RepositoryMember{}).Where("user_id = ?", userID).Pluck("repository_id", &repoIDs)
+	// Also get repos owned by user
+	var repos []model.Repository
+	s.DB.WithContext(ctx).Where("owner_id = ?", userID).Find(&repos)
+	if len(repoIDs) > 0 {
+		var memberRepos []model.Repository
+		s.DB.WithContext(ctx).Where("id IN ?", repoIDs).Find(&memberRepos)
+		repos = append(repos, memberRepos...)
+	}
+	return repos, nil
+}
+
+// GetRepoByOwnerName resolves a repository by its owner nickname and repo name
+func (s *RepoService) GetRepoByOwnerName(ctx context.Context, ownerName, repoName string) (*model.Repository, error) {
+	var user model.User
+	if err := s.DB.WithContext(ctx).Where("nickname = ?", ownerName).First(&user).Error; err != nil {
+		return nil, fmt.Errorf("%w: owner not found", perrors.ErrNotFound)
+	}
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).Where("owner_id = ? AND name = ?", user.ID, repoName).First(&repo).Error; err != nil {
+		return nil, fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
+	}
+	return &repo, nil
+}
+
+// FileEntry represents a file or directory in the repository tree
+type FileEntry struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"` // "dir" or "file"
+	Size  int64  `json:"size"`
+	Path  string `json:"path"`
+}
+
+// GetFileTree returns the file tree at the given path in a repository
+func (s *RepoService) GetFileTree(ctx context.Context, repoID uint, branch, dirPath string) ([]FileEntry, error) {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return nil, fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
+	}
+
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return nil, fmt.Errorf("open repo failed: %w", err)
+	}
+
+	var ref *plumbing.Reference
+	if branch == "" {
+		ref, err = repoObj.Head()
+	} else {
+		ref, err = repoObj.Reference(plumbing.NewBranchReferenceName(branch), true)
+	}
+	if err != nil {
+		return []FileEntry{}, nil
+	}
+
+	commit, err := repoObj.CommitObject(ref.Hash())
+	if err != nil {
+		return nil, err
+	}
+
+	tree, err := commit.Tree()
+	if err != nil {
+		return nil, err
+	}
+
+	if dirPath != "" {
+		tree, err = tree.Tree(dirPath)
+		if err != nil {
+			return []FileEntry{}, nil
+		}
+	}
+
+	if tree == nil {
+		return []FileEntry{}, nil
+	}
+
+	var entries []FileEntry
+	for _, e := range tree.Entries {
+		isDir := e.Mode.IsFile()
+		entry := FileEntry{
+			Name: e.Name,
+			Path: e.Name,
+			Type: "file",
+		}
+		if !isDir {
+			entry.Type = "dir"
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
+// GetFileBlob returns the content of a file at the given path in a repository
+func (s *RepoService) GetFileBlob(ctx context.Context, repoID uint, branch, filePath string) ([]byte, error) {
+	var repo model.Repository
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+		return nil, fmt.Errorf("%w: repository not found", perrors.ErrNotFound)
+	}
+
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoObj, err := gogit.PlainOpen(repoDiskPath)
+	if err != nil {
+		return nil, fmt.Errorf("open repo failed: %w", err)
+	}
+
+	var ref *plumbing.Reference
+	if branch == "" {
+		ref, err = repoObj.Head()
+	} else {
+		ref, err = repoObj.Reference(plumbing.NewBranchReferenceName(branch), true)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("branch not found: %w", err)
+	}
+
+	commit, err := repoObj.CommitObject(ref.Hash())
+	if err != nil {
+		return nil, err
+	}
+
+	tree, err := commit.Tree()
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := tree.File(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("%w: file not found in tree", perrors.ErrNotFound)
+	}
+	blobData, err := file.Contents()
+	if err != nil {
+		return nil, err
+	}
+	return []byte(blobData), nil
+}

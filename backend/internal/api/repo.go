@@ -10,6 +10,7 @@ import (
 	"gitua/pkg/response"
 
 	"github.com/gin-gonic/gin"
+
 )
 
 // RepoServiceInterface 🎯 契约由使用者定义：让 Service 隐式实现接口，实现单测完美解耦
@@ -18,6 +19,10 @@ type RepoServiceInterface interface {
 	GetRepositoryBranches(ctx context.Context, repoID uint) ([]service.BranchResp, error)
 	GetRepositoryCommits(ctx context.Context, repoID uint, branchName string, page, pageSize int) ([]service.CommitResp, error)
 	GetRepositoryDiff(ctx context.Context, repoID uint, fromHashStr, toHashStr string) ([]service.DiffFileResp, error)
+	ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error)
+	GetRepoByOwnerName(ctx context.Context, ownerName, repoName string) (*model.Repository, error)
+	GetFileTree(ctx context.Context, repoID uint, branch, dirPath string) ([]service.FileEntry, error)
+	GetFileBlob(ctx context.Context, repoID uint, branch, filePath string) ([]byte, error)
 	DeleteRepository(ctx context.Context, repoID uint, userID uint) error
 	RestoreRepository(ctx context.Context, repoID uint) error
 }
@@ -162,4 +167,58 @@ func (h *RepoHandler) RestoreRepoHandler(c *gin.Context) {
 		return
 	}
 	response.Success(c, "repository restored")
+}
+
+
+// ListRepositoriesHandler lists all repositories accessible to the current user
+func (h *RepoHandler) ListRepositoriesHandler(c *gin.Context) {
+	userID := c.MustGet("current_user_id").(uint)
+	repos, err := h.repoService.ListRepositories(c.Request.Context(), userID)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.Success(c, repos)
+}
+
+// GetRepoByNameHandler resolves a repository by owner nickname and repo name
+func (h *RepoHandler) GetRepoByNameHandler(c *gin.Context) {
+	ownerName := c.Query("owner")
+	repoName := c.Query("name")
+	if ownerName == "" || repoName == "" {
+		response.Fail(c, http.StatusBadRequest, "owner and name query params required")
+		return
+	}
+	repo, err := h.repoService.GetRepoByOwnerName(c.Request.Context(), ownerName, repoName)
+	if err != nil {
+		response.Fail(c, http.StatusNotFound, err.Error())
+		return
+	}
+	response.Success(c, repo)
+}
+
+// GetFileTreeHandler returns the file tree at the given path in a repository
+func (h *RepoHandler) GetFileTreeHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	branch := c.Query("branch")
+	dirPath := c.Query("path")
+	entries, err := h.repoService.GetFileTree(c.Request.Context(), uint(repoID), branch, dirPath)
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.Success(c, entries)
+}
+
+// GetFileBlobHandler returns the raw content of a file in a repository
+func (h *RepoHandler) GetFileBlobHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	branch := c.Query("branch")
+	filePath := c.Query("path")
+	data, err := h.repoService.GetFileBlob(c.Request.Context(), uint(repoID), branch, filePath)
+	if err != nil {
+		response.Fail(c, http.StatusNotFound, err.Error())
+		return
+	}
+	c.Data(http.StatusOK, "text/plain; charset=utf-8", data)
 }

@@ -19,9 +19,13 @@ api.interceptors.response.use(r => r, e => {
 export const authAPI = { login: d => api.post('/auth/login', d), register: d => api.post('/auth/register', d) }
 export const repoAPI = {
   create: d => api.post('/repositories', d),
+  list: () => api.get('/repositories'),
   getBranches: id => api.get('/repositories/' + id + '/branches'),
+  getByOwnerName: (owner, name) => api.get('/repositories/by-name?owner=' + owner + '&name=' + name),
   getCommits: (id, p) => api.get('/repositories/' + id + '/commits', { params: p }),
   getDiff: (id, p) => api.get('/repositories/' + id + '/diff', { params: p }),
+  getTree: (id, p) => api.get('/repositories/' + id + '/tree', { params: p }),
+  getBlob: (id, p) => api.get('/repositories/' + id + '/blob', { params: p }),
 }
 export const mrAPI = {
   list: (id, p) => api.get('/repositories/' + id + '/mrs', { params: p }),
