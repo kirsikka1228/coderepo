@@ -14,7 +14,9 @@ import (
 	"gorm.io/gorm"
 )
 
-type ReleaseService struct{}
+type ReleaseService struct {
+	DB repository.DBStore
+}
 
 type CreateReleaseReq struct {
 	TagName   string `json:"tag_name" binding:"required,min=1,max=50"`
@@ -27,7 +29,7 @@ type CreateReleaseReq struct {
 func (s *ReleaseService) CreateRelease(ctx context.Context, repoID uint, req CreateReleaseReq) (*model.Release, error) {
 	// 1. 预检目标仓库
 	var repo model.Repository
-	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("目标代码仓库不存在")
 	}
 	repoDiskPath := filepath.Join("./data/repos", fmt.Sprintf("owner_%d", repo.OwnerID), fmt.Sprintf("%s.git", repo.Name))
@@ -59,7 +61,7 @@ func (s *ReleaseService) CreateRelease(ctx context.Context, repoID uint, req Cre
 		Note:         req.Note,
 	}
 
-	err = repository.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&release).Error; err != nil {
 			return err
 		}
@@ -91,7 +93,7 @@ func (s *ReleaseService) CreateRelease(ctx context.Context, repoID uint, req Cre
 func (s *ReleaseService) ListReleases(ctx context.Context, repoID uint, page, pageSize int) ([]model.Release, error) {
 	var list []model.Release
 	offset := (page - 1) * pageSize
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("repository_id = ?", repoID).
 		Order("id desc").Offset(offset).Limit(pageSize).
 		Find(&list).Error

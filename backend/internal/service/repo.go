@@ -19,7 +19,8 @@ import (
 
 
 type RepoService struct {
-	pathResolver *repository.RepoPathResolver
+	PathResolver *repository.RepoPathResolver
+	DB repository.DBStore
 }
 
 type CreateRepoReq struct {
@@ -31,10 +32,10 @@ type CreateRepoReq struct {
 
 // CreateRepository 🛡️ 工业级双向事务：本地裸仓库初始化与持久化
 func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (*model.Repository, error) {
-	repoDiskPath := s.pathResolver.ResolveDiskPath(req.OwnerID, req.Name)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(req.OwnerID, req.Name)
 
 	var exist model.Repository
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("owner_id = ? AND name = ?", req.OwnerID, req.Name).
 		First(&exist).Error
 	if err == nil {
@@ -42,7 +43,7 @@ func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (
 	}
 
 	var newRepo model.Repository
-	txErr := repository.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	txErr := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		newRepo = model.Repository{
 			OwnerID:     req.OwnerID,
 			Name:        req.Name,
@@ -117,11 +118,11 @@ type DiffChunk struct {
 // GetRepositoryBranches 🌿 核心解析：流式提取本地物理裸仓库的所有分支树
 func (s *RepoService) GetRepositoryBranches(ctx context.Context, repoID uint) ([]BranchResp, error) {
 	var repo model.Repository
-	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -161,11 +162,11 @@ func (s *RepoService) GetRepositoryBranches(ctx context.Context, repoID uint) ([
 // GetRepositoryCommits 🌲 核心解析：沿 Commit 历史拓扑图向下分页追溯
 func (s *RepoService) GetRepositoryCommits(ctx context.Context, repoID uint, branchName string, page, pageSize int) ([]CommitResp, error) {
 	var repo model.Repository
-	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -226,11 +227,11 @@ func (s *RepoService) GetRepositoryCommits(ctx context.Context, repoID uint, bra
 // GetRepositoryDiff 💥 核心引擎：对比两个 Commit Hash 之间的物理行级差异
 func (s *RepoService) GetRepositoryDiff(ctx context.Context, repoID uint, fromHashStr, toHashStr string) ([]DiffFileResp, error) {
 	var repo model.Repository
-	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("仓库不存在")
 	}
 
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开物理仓库失败: %v", err)

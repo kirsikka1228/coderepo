@@ -8,7 +8,9 @@ import (
 	"gitua/internal/repository"
 )
 
-type MemberService struct{}
+type MemberService struct {
+	DB repository.DBStore
+}
 
 type AddMemberReq struct {
 	UserID uint   `json:"user_id" binding:"required"`
@@ -25,13 +27,13 @@ type MemberResp struct {
 func (s *MemberService) AddMember(ctx context.Context, repoID uint, req AddMemberReq) error {
 	// 1. 预检：校验被邀请的用户是否真实存在
 	var user model.User
-	if err := repository.DB.WithContext(ctx).First(&user, req.UserID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&user, req.UserID).Error; err != nil {
 		return errors.New("目标邀请用户不存在")
 	}
 
 	// 2. 预检：校验该用户是否已经是仓库成员
 	var existing model.RepositoryMember
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("repository_id = ? AND user_id = ?", repoID, req.UserID).
 		First(&existing).Error
 	if err == nil {
@@ -45,7 +47,7 @@ func (s *MemberService) AddMember(ctx context.Context, repoID uint, req AddMembe
 		Role:         req.Role,
 	}
 
-	if err := repository.DB.WithContext(ctx).Create(&newMember).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&newMember).Error; err != nil {
 		return errors.New("添加协作成员失败: " + err.Error())
 	}
 
@@ -57,7 +59,7 @@ func (s *MemberService) ListMembers(ctx context.Context, repoID uint) ([]MemberR
 	var members []model.RepositoryMember
 
 	// 1. 先捞出所有的成员映射关系
-	if err := repository.DB.WithContext(ctx).
+	if err := s.DB.WithContext(ctx).
 		Where("repository_id = ?", repoID).
 		Find(&members).Error; err != nil {
 		return nil, errors.New("获取成员列表失败")
@@ -71,7 +73,7 @@ func (s *MemberService) ListMembers(ctx context.Context, repoID uint) ([]MemberR
 		var u model.User
 
 		// 动态关联：根据成员的 UserID 抓取用户表中的真实 Nickname
-		if repository.DB.WithContext(ctx).First(&u, m.UserID).Error == nil {
+		if s.DB.WithContext(ctx).First(&u, m.UserID).Error == nil {
 			nickname = u.Nickname
 		}
 

@@ -15,7 +15,8 @@ import (
 
 
 type MRService struct {
-	pathResolver *repository.RepoPathResolver
+	PathResolver *repository.RepoPathResolver
+	DB repository.DBStore
 }
 
 type CreateMRReq struct {
@@ -51,10 +52,10 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	}
 
 	var repo model.Repository
-	if err := repository.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&repo, repoID).Error; err != nil {
 		return nil, errors.New("目标代码仓库不存在")
 	}
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -69,7 +70,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 	}
 
 	var count int64
-	repository.DB.WithContext(ctx).Model(&model.MergeRequest{}).
+	s.DB.WithContext(ctx).Model(&model.MergeRequest{}).
 		Where("repository_id = ? AND source_branch = ? AND target_branch = ? AND status = 'open'", repoID, req.SourceBranch, req.TargetBranch).
 		Count(&count)
 	if count > 0 {
@@ -86,7 +87,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 		Status:       "open",
 	}
 
-	if err := repository.DB.WithContext(ctx).Create(&mr).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&mr).Error; err != nil {
 		return nil, fmt.Errorf("合并请求单据创建失败: %v", err)
 	}
 
@@ -96,7 +97,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 // HandleMergeExecution 💥 核心合并履约引擎：分支保护拦截与裸仓库引用指针平移
 func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) error {
 	var mr model.MergeRequest
-	if err := repository.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
 		return errors.New("未找到指定的合并请求记录")
 	}
 
@@ -109,13 +110,13 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 	}
 
 	var protection model.BranchProtection
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("repository_id = ? AND branch_name = ?", repoID, mr.TargetBranch).
 		First(&protection).Error
 
 	if err == nil {
 		var member model.RepositoryMember
-		if err := repository.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
+		if err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
 			return errors.New("越权拦截：您无权操作受保护分支")
 		}
 
@@ -125,8 +126,8 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 	}
 
 	var repo model.Repository
-	_ = repository.DB.WithContext(ctx).First(&repo, repoID)
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	_ = s.DB.WithContext(ctx).First(&repo, repoID)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	repoObj, err := gogit.PlainOpen(repoDiskPath)
 	if err != nil {
@@ -139,7 +140,7 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 	}
 	srcHash := srcRef.Hash()
 
-	txErr := repository.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	txErr := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		mr.Status = "merged"
 		if err := tx.Save(&mr).Error; err != nil {
 			return err
@@ -161,7 +162,7 @@ func (s *MRService) MergeMR(ctx context.Context, repoID, mrID, userID uint) erro
 // ListMergeRequests 📋 核心业务：多租户下的 MR 条件分页看板列表
 func (s *MRService) GetMergeRequestList(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error) {
 	var mrs []model.MergeRequest
-	db := repository.DB.WithContext(ctx).Where("repository_id = ?", repoID)
+	db := s.DB.WithContext(ctx).Where("repository_id = ?", repoID)
 
 	if status != "" {
 		db = db.Where("status = ?", status)
@@ -178,7 +179,7 @@ func (s *MRService) GetMergeRequestList(ctx context.Context, repoID uint, status
 // GetMergeRequestDetail 🔍 核心业务：MR 详情追溯与原子树物理 Diff 逆向运算
 func (s *MRService) GetMergeRequestDetail(ctx context.Context, repoID, mrID uint) (*MRDetailResp, error) {
 	var mr model.MergeRequest
-	if err := repository.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
+	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
 		return nil, errors.New("合并请求不存在")
 	}
 
@@ -189,14 +190,14 @@ func (s *MRService) GetMergeRequestDetail(ctx context.Context, repoID, mrID uint
 	// 捞取创建者昵称
 	var creator model.User
 	creatorNickname := "未知贡献者"
-	if repository.DB.WithContext(ctx).First(&creator, mr.CreatorID).Error == nil {
+	if s.DB.WithContext(ctx).First(&creator, mr.CreatorID).Error == nil {
 		creatorNickname = creator.Nickname
 	}
 
 	// 🛠️ 硬核底层物理演算：逆向比对两端分支树差异计算 Patch
 	var repo model.Repository
-	_ = repository.DB.WithContext(ctx).First(&repo, repoID)
-	repoDiskPath := s.pathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
+	_ = s.DB.WithContext(ctx).First(&repo, repoID)
+	repoDiskPath := s.PathResolver.ResolveDiskPath(repo.OwnerID, repo.Name)
 
 	diffPatchStr := "暂无改动差异或无法提取物理变更"
 	if repoObj, err := gogit.PlainOpen(repoDiskPath); err == nil {
@@ -229,7 +230,7 @@ func (s *MRService) GetMergeRequestDetail(ctx context.Context, repoID, mrID uint
 // UpsertBranchProtection 🔒 核心业务：配置或更迭敏感分支保护规则
 func (s *MRService) UpsertBranchProtection(ctx context.Context, repoID uint, req SetProtectionReq) error {
 	var bp model.BranchProtection
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("repository_id = ? AND branch_name = ?", repoID, req.BranchName).
 		First(&bp).Error
 
@@ -240,13 +241,13 @@ func (s *MRService) UpsertBranchProtection(ctx context.Context, repoID uint, req
 			BranchName:        req.BranchName,
 			MergeRequiredRole: req.MergeRequiredRole,
 		}
-		if err := repository.DB.WithContext(ctx).Create(&bp).Error; err != nil {
+		if err := s.DB.WithContext(ctx).Create(&bp).Error; err != nil {
 			return errors.New("建立分支保护规则失败")
 		}
 	} else {
 		// 规则存在，执行动态更新
 		bp.MergeRequiredRole = req.MergeRequiredRole
-		if err := repository.DB.WithContext(ctx).Save(&bp).Error; err != nil {
+		if err := s.DB.WithContext(ctx).Save(&bp).Error; err != nil {
 			return errors.New("更新分支保护规则失败")
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"gitua/internal/repository"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"gitua/internal/model"
-	"gitua/internal/repository"
 )
 
 // EventPayload 定义发送给外部 Webhook 的标准协议体

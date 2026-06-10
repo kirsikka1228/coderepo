@@ -13,7 +13,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-type SSHKeyService struct{}
+type SSHKeyService struct {
+	DB repository.DBStore
+}
 
 type AddSSHKeyReq struct {
 	Title     string `json:"title" binding:"required,min=1,max=100"`
@@ -45,7 +47,7 @@ func (s *SSHKeyService) AddUserSSHKey(ctx context.Context, req AddSSHKeyReq) (*m
 
 	// 3. 校验该公钥指纹是否在全平台已被其他多租户用户捷足先登
 	var count int64
-	repository.DB.WithContext(ctx).Model(&model.UserSSHKey{}).
+	s.DB.WithContext(ctx).Model(&model.UserSSHKey{}).
 		Where("fingerprint = ?", formattedFingerprint).Count(&count)
 	if count > 0 {
 		return nil, errors.New("409 Conflict: 该公钥在系统中已存在，请勿重复关联")
@@ -60,7 +62,7 @@ func (s *SSHKeyService) AddUserSSHKey(ctx context.Context, req AddSSHKeyReq) (*m
 		Fingerprint: formattedFingerprint,
 	}
 
-	if err := repository.DB.WithContext(ctx).Create(&sshKey).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&sshKey).Error; err != nil {
 		return nil, fmt.Errorf("SSH 公钥关联持久化失败: %v", err)
 	}
 
@@ -70,7 +72,7 @@ func (s *SSHKeyService) AddUserSSHKey(ctx context.Context, req AddSSHKeyReq) (*m
 // ListUserSSHKeys 获取当前用户绑定的全部 SSH 凭证
 func (s *SSHKeyService) ListUserSSHKeys(ctx context.Context, userID uint) ([]model.UserSSHKey, error) {
 	var keys []model.UserSSHKey
-	err := repository.DB.WithContext(ctx).Where("user_id = ?", userID).Find(&keys).Error
+	err := s.DB.WithContext(ctx).Where("user_id = ?", userID).Find(&keys).Error
 	return keys, err
 }
 
@@ -94,13 +96,13 @@ func (s *SSHKeyService) VerifySSHPhysicalAccess(ctx context.Context, rawPublicKe
 
 	// 2. 🔍 逆向反查：通过物理钥匙指纹找到操作者身份
 	var sshKey model.UserSSHKey
-	if err := repository.DB.WithContext(ctx).Where("fingerprint = ?", targetFingerprint).First(&sshKey).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Where("fingerprint = ?", targetFingerprint).First(&sshKey).Error; err != nil {
 		return false, errors.New("认证失败：系统无法识别该公钥的主人")
 	}
 
 	// 3. 捞取目标仓库元数据以核查租户空间约束
 	var repo model.Repository
-	err = repository.DB.WithContext(ctx).
+	err = s.DB.WithContext(ctx).
 		Joins("JOIN users ON users.id = repositories.owner_id").
 		Where("users.nickname = ? AND repositories.name = ?", ownerName, repoName).
 		First(&repo).Error
@@ -110,7 +112,7 @@ func (s *SSHKeyService) VerifySSHPhysicalAccess(ctx context.Context, rawPublicKe
 
 	// 4. ⚖️ 交叉匹配多租户下该仓库的内部团队 RBAC 权限矩阵
 	var member model.RepositoryMember
-	err = repository.DB.WithContext(ctx).
+	err = s.DB.WithContext(ctx).
 		Where("repository_id = ? AND user_id = ?", repo.ID, sshKey.UserID).
 		First(&member).Error
 	if err != nil {

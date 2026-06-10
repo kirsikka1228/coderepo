@@ -16,7 +16,9 @@ import (
 	"gorm.io/gorm"
 )
 
-type FileService struct{}
+type FileService struct {
+	DB repository.DBStore
+}
 
 type UploadInitReq struct {
 	RepositoryID  uint   `json:"repository_id" binding:"required"`
@@ -42,7 +44,7 @@ type UploadCompleteReq struct {
 // CheckRepositoryWriteAccess 🛡️ 核心多租户轻量 RBAC 权限矩阵判定器
 func (s *FileService) CheckRepositoryWriteAccess(ctx context.Context, repoID, userID uint) error {
 	var member model.RepositoryMember
-	err := repository.DB.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("repository_id = ? AND user_id = ?", repoID, userID).
 		First(&member).Error
 
@@ -73,7 +75,7 @@ func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (
 
 	// 1. 完整性检索：检查该 MD5 是否在全系统内有完工记录（秒传）
 	var sameFile model.FileMetadata
-	err := repository.DB.WithContext(ctx).Where("file_md5 = ? AND status = ?", req.FileMD5, "completed").First(&sameFile).Error
+	err := s.DB.WithContext(ctx).Where("file_md5 = ? AND status = ?", req.FileMD5, "completed").First(&sameFile).Error
 	if err == nil {
 		return &UploadInitResp{
 			Strategy: "instant",
@@ -83,7 +85,7 @@ func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (
 
 	// 2. 断点检索：检查该文件在当前仓库下是否有未完工的上传任务
 	var existTask model.FileMetadata
-	err = repository.DB.WithContext(ctx).Where("repository_id = ? AND file_md5 = ? AND status = ?", req.RepositoryID, req.FileMD5, "uploading").First(&existTask).Error
+	err = s.DB.WithContext(ctx).Where("repository_id = ? AND file_md5 = ? AND status = ?", req.RepositoryID, req.FileMD5, "uploading").First(&existTask).Error
 	if err == nil {
 		coreClient := minio.Core{Client: repository.MinioClient}
 		partsResult, pErr := coreClient.ListObjectParts(ctx, bucketName, existTask.MinioObjectName, existTask.UploadID, 0, 1000)
@@ -121,7 +123,7 @@ func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (
 		MinioObjectName: minioObjectName,
 		Status:          "uploading",
 	}
-	if err := repository.DB.WithContext(ctx).Create(&newMeta).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&newMeta).Error; err != nil {
 		return nil, err
 	}
 
@@ -137,7 +139,7 @@ func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (
 func (s *FileService) UploadChunk(ctx context.Context, currentUserID uint, uploadID string, chunkNumber int, body io.Reader, size int64) error {
 	// 🎯 【安全防线第二步】：根据客户端给定的 upload_id 捞出元数据
 	var meta model.FileMetadata
-	err := repository.DB.WithContext(ctx).Where("upload_id = ? AND status = ?", uploadID, "uploading").First(&meta).Error
+	err := s.DB.WithContext(ctx).Where("upload_id = ? AND status = ?", uploadID, "uploading").First(&meta).Error
 	if err != nil {
 		return errors.New("上传任务未找到或已被冻结")
 	}
@@ -158,7 +160,7 @@ func (s *FileService) UploadChunk(ctx context.Context, currentUserID uint, uploa
 func (s *FileService) CompleteUpload(ctx context.Context, currentUserID uint, req UploadCompleteReq) error {
 	// 🎯 【安全防线第三步】：根据 upload_id 捞出元数据并验证归属
 	var meta model.FileMetadata
-	err := repository.DB.WithContext(ctx).Where("upload_id = ? AND status = ?", req.UploadID, "uploading").First(&meta).Error
+	err := s.DB.WithContext(ctx).Where("upload_id = ? AND status = ?", req.UploadID, "uploading").First(&meta).Error
 	if err != nil {
 		return errors.New("无法找到对应的有效上传任务")
 	}
@@ -196,7 +198,7 @@ func (s *FileService) CompleteUpload(ctx context.Context, currentUserID uint, re
 	}
 
 	// 更新元数据状态为完工
-	err = repository.DB.WithContext(ctx).Model(&meta).Updates(map[string]interface{}{
+	err = s.DB.WithContext(ctx).Model(&meta).Updates(map[string]interface{}{
 		"status":     "completed",
 		"updated_at": time.Now(),
 	}).Error

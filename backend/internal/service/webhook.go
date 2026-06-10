@@ -8,7 +8,9 @@ import (
 	"gitua/internal/repository"
 )
 
-type WebhookService struct{}
+type WebhookService struct {
+	DB repository.DBStore
+}
 
 type CreateWebhookReq struct {
 	URL    string `json:"url" binding:"required,url"`
@@ -24,7 +26,7 @@ func (s *WebhookService) AddWebhook(ctx context.Context, repoID uint, req Create
 		Events:       req.Events,
 		IsActive:     true,
 	}
-	if err := repository.DB.WithContext(ctx).Create(&hook).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&hook).Error; err != nil {
 		return nil, errors.New("Webhook 配置持久化失败")
 	}
 	return &hook, nil
@@ -32,6 +34,6 @@ func (s *WebhookService) AddWebhook(ctx context.Context, repoID uint, req Create
 
 func (s *WebhookService) ListWebhooks(ctx context.Context, repoID uint) ([]model.Webhook, error) {
 	var hooks []model.Webhook
-	err := repository.DB.WithContext(ctx).Where("repository_id = ?", repoID).Find(&hooks).Error
+	err := s.DB.WithContext(ctx).Where("repository_id = ?", repoID).Find(&hooks).Error
 	return hooks, err
 }

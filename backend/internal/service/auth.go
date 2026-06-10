@@ -14,7 +14,9 @@ import (
 	"gorm.io/gorm"
 )
 
-type AuthService struct{}
+type AuthService struct {
+	DB repository.DBStore
+}
 
 // RegisterReq 用户注册请求入参
 type RegisterReq struct {
@@ -45,7 +47,7 @@ type CustomClaims struct {
 func (s *AuthService) Register(ctx context.Context, req RegisterReq) error {
 	// 1. 检查邮箱是否已被占用
 	var existUser model.User
-	err := repository.DB.WithContext(ctx).Where("email = ?", req.Email).First(&existUser).Error
+	err := s.DB.WithContext(ctx).Where("email = ?", req.Email).First(&existUser).Error
 	if err == nil {
 		return errors.New("该邮箱已被注册")
 	}
@@ -66,7 +68,7 @@ func (s *AuthService) Register(ctx context.Context, req RegisterReq) error {
 		Nickname:     req.Nickname,
 	}
 
-	if err := repository.DB.WithContext(ctx).Create(&newUser).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Create(&newUser).Error; err != nil {
 		return err
 	}
 
@@ -77,7 +79,7 @@ func (s *AuthService) Register(ctx context.Context, req RegisterReq) error {
 func (s *AuthService) Login(ctx context.Context, req LoginReq) (*LoginResp, error) {
 	// 1. 根据邮箱检索用户
 	var user model.User
-	err := repository.DB.WithContext(ctx).Where("email = ?", req.Email).First(&user).Error
+	err := s.DB.WithContext(ctx).Where("email = ?", req.Email).First(&user).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errors.New("用户不存在或密码错误")
