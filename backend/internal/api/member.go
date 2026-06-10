@@ -5,16 +5,22 @@ import (
 	"net/http"
 	"strconv"
 
+	"gitua/internal/model"
 	"gitua/internal/service"
 	"gitua/pkg/response"
 
+	"errors"
 	"github.com/gin-gonic/gin"
+
+	perrors "gitua/pkg/errors"
 )
 
 // MemberServiceInterface 🎯 契约定义：解耦控制层与具体的业务逻辑层
 type MemberServiceInterface interface {
 	AddMember(ctx context.Context, repoID uint, req service.AddMemberReq) error
-	ListMembers(ctx context.Context, repoID uint) ([]service.MemberResp, error) // 假设 service 对应的返回结构体为 MemberResp，请根据实际 service 文件里的命名微调
+	ListMembers(ctx context.Context, repoID uint) ([]service.MemberResp, error)
+	RemoveMember(ctx context.Context, repoID, targetUserID uint, reqUserID uint, reqUserRole model.Role) error
+	UpdateMemberRole(ctx context.Context, repoID, targetUserID uint, req service.UpdateMemberRoleReq, reqUserID uint, reqUserRole model.Role) error // 假设 service 对应的返回结构体为 MemberResp，请根据实际 service 文件里的命名微调
 }
 
 type MemberHandler struct {
@@ -71,4 +77,58 @@ func (h *MemberHandler) ListMembersHandler(c *gin.Context) {
 	}
 
 	response.Success(c, members)
+}
+
+
+// RemoveMemberHandler handles DELETE /:id/members/:user_id
+func (h *MemberHandler) RemoveMemberHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	targetUserID, _ := strconv.ParseUint(c.Param("user_id"), 10, 64)
+
+	reqUserID, _ := c.Get("current_user_id")
+	role, _ := c.Get("repo_member_role")
+
+	err := h.memberService.RemoveMember(
+		c.Request.Context(),
+		uint(repoID), uint(targetUserID),
+		reqUserID.(uint), model.Role(role.(string)),
+	)
+	if err != nil {
+		status := 500
+		if errors.Is(err, perrors.ErrNotFound) { status = 404 }
+		if errors.Is(err, perrors.ErrForbidden) { status = 403 }
+		response.Fail(c, status, err.Error())
+		return
+	}
+	response.Success(c, "member removed")
+}
+
+// UpdateMemberRoleHandler handles PUT /:id/members/:user_id
+func (h *MemberHandler) UpdateMemberRoleHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	targetUserID, _ := strconv.ParseUint(c.Param("user_id"), 10, 64)
+
+	var req service.UpdateMemberRoleReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	reqUserID, _ := c.Get("current_user_id")
+	role, _ := c.Get("repo_member_role")
+
+	err := h.memberService.UpdateMemberRole(
+		c.Request.Context(),
+		uint(repoID), uint(targetUserID), req,
+		reqUserID.(uint), model.Role(role.(string)),
+	)
+	if err != nil {
+		status := 500
+		if errors.Is(err, perrors.ErrNotFound) { status = 404 }
+		if errors.Is(err, perrors.ErrForbidden) { status = 403 }
+		if errors.Is(err, perrors.ErrBadRequest) { status = 400 }
+		response.Fail(c, status, err.Error())
+		return
+	}
+	response.Success(c, "role updated")
 }

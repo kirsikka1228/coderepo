@@ -59,6 +59,8 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			// 成员管理相关（对齐 member.go 真实方法名）
 			repoGroup.GET("/:id/members", middleware.RequireRepoRole("reporter"), memberHandler.ListMembersHandler)
 			repoGroup.POST("/:id/members", middleware.RequireRepoRole("maintainer"), memberHandler.AddMemberHandler)
+			repoGroup.DELETE("/:id/members/:user_id", middleware.RequireRepoRole("maintainer"), memberHandler.RemoveMemberHandler)
+			repoGroup.PUT("/:id/members/:user_id", middleware.RequireRepoRole("maintainer"), memberHandler.UpdateMemberRoleHandler)
 
 			// MR 相关（对齐 mr.go 真实方法名，移除了不存在的 Merge 路由）
 			repoGroup.POST("/:id/mrs", middleware.RequireRepoRole("developer"), mrHandler.CreateMRHandler)

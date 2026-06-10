@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 
+	perrors "gitua/pkg/errors"
 	"gitua/internal/model"
 	"gitua/internal/repository"
+	"gorm.io/gorm"
 )
 
 type MemberService struct {
@@ -91,4 +94,68 @@ func (s *MemberService) ListMembers(ctx context.Context, repoID uint) ([]MemberR
 	}
 
 	return resp, nil
+}
+
+
+type UpdateMemberRoleReq struct {
+	Role string `json:"role" binding:"required,oneof=reporter developer maintainer"`
+}
+
+// RemoveMember removes a member. Prevents removing the last owner or an owner by a non-owner.
+func (s *MemberService) RemoveMember(ctx context.Context, repoID, targetUserID, reqUserID uint, reqUserRole model.Role) error {
+	var target model.RepositoryMember
+	err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, targetUserID).First(&target).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: member not found in repository", perrors.ErrNotFound)
+		}
+		return err
+	}
+
+	if model.Role(target.Role) == model.RoleOwner {
+		if reqUserID == targetUserID {
+			var ownerCount int64
+			s.DB.WithContext(ctx).Model(&model.RepositoryMember{}).
+				Where("repository_id = ? AND role = ?", repoID, "owner").Count(&ownerCount)
+			if ownerCount <= 1 {
+				return fmt.Errorf("%w: cannot remove the last owner", perrors.ErrForbidden)
+			}
+		}
+		if reqUserRole != model.RoleOwner {
+			return fmt.Errorf("%w: only owner can remove an owner member", perrors.ErrForbidden)
+		}
+	}
+
+	if err := s.DB.WithContext(ctx).Delete(&target).Error; err != nil {
+		return fmt.Errorf("remove member failed: %w", err)
+	}
+	return nil
+}
+
+// UpdateMemberRole updates a member's role. Prevents self-demotion from owner and unauthorized owner promotion.
+func (s *MemberService) UpdateMemberRole(ctx context.Context, repoID, targetUserID uint, req UpdateMemberRoleReq, reqUserID uint, reqUserRole model.Role) error {
+	var target model.RepositoryMember
+	err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, targetUserID).First(&target).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("%w: member not found in repository", perrors.ErrNotFound)
+		}
+		return err
+	}
+
+	// Prevent self-demotion from owner
+	if reqUserID == targetUserID && model.Role(target.Role) == model.RoleOwner && model.Role(req.Role) != model.RoleOwner {
+		return fmt.Errorf("%w: cannot demote yourself from owner role", perrors.ErrForbidden)
+	}
+
+	// Only owner can assign owner role
+	if model.Role(req.Role) == model.RoleOwner && reqUserRole != model.RoleOwner {
+		return fmt.Errorf("%w: only owner can assign the owner role", perrors.ErrForbidden)
+	}
+
+	target.Role = req.Role
+	if err := s.DB.WithContext(ctx).Save(&target).Error; err != nil {
+		return fmt.Errorf("update member role failed: %w", err)
+	}
+	return nil
 }
