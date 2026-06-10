@@ -18,6 +18,11 @@ type ReleaseService struct {
 	DB repository.DBStore
 }
 
+func NewReleaseService(db repository.DBStore) *ReleaseService {
+	return &ReleaseService{DB: db}
+}
+
+
 type CreateReleaseReq struct {
 	TagName   string `json:"tag_name" binding:"required,min=1,max=50"`
 	Title     string `json:"title" binding:"required,min=1,max=255"`

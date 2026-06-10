@@ -25,6 +25,11 @@ type RepoService struct {
 	DB repository.DBStore
 }
 
+func NewRepoService(db repository.DBStore, pr *repository.RepoPathResolver) *RepoService {
+	return &RepoService{DB: db, PathResolver: pr}
+}
+
+
 type CreateRepoReq struct {
 	Name        string `json:"name" binding:"required,min=1,max=100"`
 	Description string `json:"description" binding:"max=500"`

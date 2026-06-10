@@ -42,14 +42,14 @@ func main() {
 
 	// 4. 装配具体的业务 Service 实例给 api.RouterConfig
 	routerConfig := api.RouterConfig{
-		AuthSvc:    service.AuthService{DB: dbStore},     // 实体结构体
-		FileSvc:    service.FileService{DB: dbStore},     // 实体结构体
-		RepoSvc:    &service.RepoService{PathResolver: pathResolver, DB: dbStore},    // 指针类型实现接口
-		MemberSvc:  &service.MemberService{DB: dbStore},  // 指针类型实现接口
-		MRSvc:      &service.MRService{PathResolver: pathResolver, DB: dbStore},      // 指针类型实现接口
-		ReleaseSvc: &service.ReleaseService{DB: dbStore}, // 指针类型实现接口
-		WebhookSvc: &service.WebhookService{DB: dbStore}, // 指针类型实现接口
-		SSHKeySvc:  &service.SSHKeyService{DB: dbStore},  // 指针类型实现接口
+		AuthSvc:    *service.NewAuthService(dbStore),     // 实体结构体
+		FileSvc:    *service.NewFileService(dbStore),     // 实体结构体
+		RepoSvc:    service.NewRepoService(dbStore, pathResolver),    // 指针类型实现接口
+		MemberSvc:  service.NewMemberService(dbStore),  // 指针类型实现接口
+		MRSvc:      service.NewMRService(dbStore, pathResolver),      // 指针类型实现接口
+		ReleaseSvc: service.NewReleaseService(dbStore), // 指针类型实现接口
+		WebhookSvc: service.NewWebhookService(dbStore), // 指针类型实现接口
+		SSHKeySvc:  service.NewSSHKeyService(dbStore),  // 指针类型实现接口
 	}
 
 	// 5. 注入路由引擎

@@ -17,6 +17,11 @@ type SSHKeyService struct {
 	DB repository.DBStore
 }
 
+func NewSSHKeyService(db repository.DBStore) *SSHKeyService {
+	return &SSHKeyService{DB: db}
+}
+
+
 type AddSSHKeyReq struct {
 	Title     string `json:"title" binding:"required,min=1,max=100"`
 	PublicKey string `json:"public_key" binding:"required"`

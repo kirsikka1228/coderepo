@@ -12,6 +12,11 @@ type MemberService struct {
 	DB repository.DBStore
 }
 
+func NewMemberService(db repository.DBStore) *MemberService {
+	return &MemberService{DB: db}
+}
+
+
 type AddMemberReq struct {
 	UserID uint   `json:"user_id" binding:"required"`
 	Role   string `json:"role" binding:"required,oneof=maintainer developer reporter"` // 禁止直接邀请推选 Owner

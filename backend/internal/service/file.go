@@ -22,6 +22,11 @@ type FileService struct {
 	DB repository.DBStore
 }
 
+func NewFileService(db repository.DBStore) *FileService {
+	return &FileService{DB: db}
+}
+
+
 type UploadInitReq struct {
 	RepositoryID  uint   `json:"repository_id" binding:"required"`
 	BranchName    string `json:"branch_name"`

@@ -21,6 +21,11 @@ type MRService struct {
 	DB repository.DBStore
 }
 
+func NewMRService(db repository.DBStore, pr *repository.RepoPathResolver) *MRService {
+	return &MRService{DB: db, PathResolver: pr}
+}
+
+
 type CreateMRReq struct {
 	Title        string `json:"title" binding:"required,min=1,max=255"`
 	Description  string `json:"description" binding:"max=1000"`

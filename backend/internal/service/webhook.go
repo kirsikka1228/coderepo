@@ -12,6 +12,11 @@ type WebhookService struct {
 	DB repository.DBStore
 }
 
+func NewWebhookService(db repository.DBStore) *WebhookService {
+	return &WebhookService{DB: db}
+}
+
+
 type CreateWebhookReq struct {
 	URL    string `json:"url" binding:"required,url"`
 	Secret string `json:"secret" binding:"max=100"`

@@ -18,6 +18,11 @@ type AuthService struct {
 	DB repository.DBStore
 }
 
+func NewAuthService(db repository.DBStore) *AuthService {
+	return &AuthService{DB: db}
+}
+
+
 // RegisterReq 用户注册请求入参
 type RegisterReq struct {
 	Email    string `json:"email" binding:"required,email"`
