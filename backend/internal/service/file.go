@@ -20,10 +20,11 @@ import (
 
 type FileService struct {
 	DB repository.DBStore
+	Quota *QuotaService
 }
 
-func NewFileService(db repository.DBStore) *FileService {
-	return &FileService{DB: db}
+func NewFileService(db repository.DBStore, quota *QuotaService) *FileService {
+	return &FileService{DB: db, Quota: quota}
 }
 
 
@@ -74,6 +75,11 @@ func (s *FileService) CheckRepositoryWriteAccess(ctx context.Context, repoID, us
 func (s *FileService) InitializeUpload(ctx context.Context, req UploadInitReq) (*UploadInitResp, error) {
 	// 🎯 【安全防线第一步】：核验当前操作人是否有权向此目标仓库推送代码/文件
 	if err := s.CheckRepositoryWriteAccess(ctx, req.RepositoryID, req.CurrentUserID); err != nil {
+		return nil, err
+	}
+
+	// Quota check: verify enough space before upload
+	if err := s.Quota.CheckEnoughQuota(ctx, req.RepositoryID, req.FileSize); err != nil {
 		return nil, err
 	}
 

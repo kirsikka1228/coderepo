@@ -39,11 +39,12 @@ func main() {
 
 	pathResolver := repository.NewRepoPathResolver()
 	dbStore := repository.NewDBStore(db)
+	quotaSvc := service.NewQuotaService(dbStore)
 
 	// 4. 装配具体的业务 Service 实例给 api.RouterConfig
 	routerConfig := api.RouterConfig{
 		AuthSvc:    *service.NewAuthService(dbStore),     // 实体结构体
-		FileSvc:    *service.NewFileService(dbStore),     // 实体结构体
+		FileSvc:    *service.NewFileService(dbStore, quotaSvc),     // 实体结构体
 		RepoSvc:    service.NewRepoService(dbStore, pathResolver),    // 指针类型实现接口
 		MemberSvc:  service.NewMemberService(dbStore),  // 指针类型实现接口
 		MRSvc:      service.NewMRService(dbStore, pathResolver),      // 指针类型实现接口
