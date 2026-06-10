@@ -26,6 +26,7 @@ minio:
 
 jwt:
   secret: "gitua_super_secret_key_2026_!@#"
+  refresh_expire_days: 7
   expire_hours: 24
 
 storage:

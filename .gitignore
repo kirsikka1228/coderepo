@@ -19,6 +19,7 @@ Thumbs.db
 .project
 .settings/
 *.sublime-workspace
+CLAUDE.md
 
 # ==========================================
 # 3. Go 后端相关 (backend/)
@@ -55,3 +56,4 @@ frontend/.parcel-cache/
 .env.local
 # 如果后续有本地特有的配置文件，可以取消注释下面这行
 # backend/configs/config.local.yaml
+AGENTS.md
