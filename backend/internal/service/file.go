@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"gitua/internal/config"
+	perrors "gitua/pkg/errors"
+
 	"gitua/internal/model"
 	"gitua/internal/repository"
 
@@ -50,14 +52,14 @@ func (s *FileService) CheckRepositoryWriteAccess(ctx context.Context, repoID, us
 
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errors.New("403 Forbidden: 您没有对该仓库的写入权限")
+			return fmt.Errorf("%w: 您没有对该仓库的写入权限", perrors.ErrForbidden)
 		}
 		return err
 	}
 
 	// reporter 只有只读查看权，无法执行文件写入/初始化/合并
 	if member.Role == "reporter" {
-		return errors.New("403 Forbidden: 您没有对该仓库的写入权限")
+		return fmt.Errorf("%w: 您没有对该仓库的写入权限", perrors.ErrForbidden)
 	}
 
 	return nil

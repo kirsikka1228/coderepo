@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	perrors "gitua/pkg/errors"
+
 	"gitua/internal/model"
 	"gitua/internal/repository"
 
@@ -67,7 +69,7 @@ func (s *MRService) CreateMergeRequest(ctx context.Context, repoID uint, req Cre
 		Where("repository_id = ? AND source_branch = ? AND target_branch = ? AND status = 'open'", repoID, req.SourceBranch, req.TargetBranch).
 		Count(&count)
 	if count > 0 {
-		return nil, errors.New("409 Conflict: 相同的分支合并请求已存在且处于开放中")
+		return nil, fmt.Errorf("%w: 相同的分支合并请求已存在且处于开放中", perrors.ErrConflict)
 	}
 
 	mr := model.MergeRequest{

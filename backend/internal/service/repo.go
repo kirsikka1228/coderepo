@@ -8,6 +8,8 @@ import (
 	"strings" // ✨ 新增：用于标准切分 Diff 文本行
 	"time"
 
+	perrors "gitua/pkg/errors"
+
 	"gitua/internal/model"
 	"gitua/internal/repository"
 
@@ -39,7 +41,7 @@ func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (
 		Where("owner_id = ? AND name = ?", req.OwnerID, req.Name).
 		First(&exist).Error
 	if err == nil {
-		return nil, errors.New("409 Conflict: 您旗下已存在同名的代码仓库")
+		return nil, fmt.Errorf("%w: 您旗下已存在同名的代码仓库", perrors.ErrConflict)
 	}
 
 	var newRepo model.Repository
