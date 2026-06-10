@@ -42,6 +42,14 @@ func (s *Server) Start() {
 	}()
 }
 
+
+// RegisterAllHandlers wires all task handlers to the mux
+func (s *Server) RegisterAllHandlers() {
+	s.mux.HandleFunc(TypeOrphanCleanup, HandleOrphanCleanup)
+	s.mux.HandleFunc(TypeRepoPurge, HandleRepoPurge)
+	s.mux.HandleFunc(TypeSonarScan, HandleSonarScan)
+}
+
 // Shutdown gracefully stops the server
 func (s *Server) Shutdown() {
 	s.server.Shutdown()
