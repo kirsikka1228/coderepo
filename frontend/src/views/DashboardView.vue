@@ -20,7 +20,8 @@ onMounted(async () => {
     repos.value = (data.data || []).map(r => ({
       id: r.id, name: r.name, owner: auth.user?.nickname || 'me',
       description: r.description || '', is_private: r.is_private,
-      updated: r.updated_at, language: '-'
+      updated: r.updated_at, language: r.language || '-',
+      stars: r.stars_count || r.stars || 0
     }))
   } catch (e) {
     toast.error('Failed to load repositories')
@@ -58,7 +59,7 @@ function goToRepo(r) { router.push(`/${r.owner}/${r.name}`) }
                 <BookOpen class="w-5 h-5 text-gh-muted" />
                 <h3 class="font-semibold text-gh-accent">{{ r.owner }}/<span class="font-bold">{{ r.name }}</span></h3>
               </div>
-              <span class="text-xs px-2 py-0.5 rounded-full border border-gh-border text-gh-muted">{{ r.isPrivate ? 'Private' : 'Public' }}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full border border-gh-border text-gh-muted">{{ r.is_private ? 'Private' : 'Public' }}</span>
             </div>
             <p class="text-sm text-gh-muted mb-4 line-clamp-2">{{ r.description }}</p>
             <div class="flex items-center gap-4 text-xs text-gh-muted">
