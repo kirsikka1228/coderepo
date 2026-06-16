@@ -1,4 +1,4 @@
-package repository
+﻿package repository
 
 import (
 	"fmt"
@@ -59,6 +59,8 @@ func InitDB() *gorm.DB {
 		&model.QualityGate{},
 		&model.UserSSHKey{},
 		&model.AuditLog{},
+		&model.Star{},
+		&model.RepoSonarQube{},
 	)
 	if err != nil {
 		log.Fatalf("❌ 数据库表结构迁移失败: %v", err)

@@ -1,4 +1,4 @@
-package sonarqube
+﻿package sonarqube
 
 import (
 	"encoding/base64"
@@ -79,6 +79,38 @@ func (c *Client) GetQualityGateStatus(projectKey string) (*QualityGateStatusResp
 	defer resp.Body.Close()
 
 	var result QualityGateStatusResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+// Issue represents a single SonarQube issue
+type Issue struct {
+	Key       string `json:"key"`
+	Rule      string `json:"rule"`
+	Severity  string `json:"severity"`
+	Component string `json:"component"`
+	Message   string `json:"message"`
+	Type      string `json:"type"`
+}
+
+// IssuesResponse is the SonarQube API response for issue search
+type IssuesResponse struct {
+	Total  int     `json:"total"`
+	Issues []Issue `json:"issues"`
+}
+
+// GetIssues fetches code issues (bugs, vulnerabilities, code smells) for a project
+func (c *Client) GetIssues(projectKey string) (*IssuesResponse, error) {
+	url := fmt.Sprintf("%s/api/issues/search?projectKeys=%s&types=BUG,VULNERABILITY,CODE_SMELL&ps=100", c.BaseURL, projectKey)
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("Authorization", c.AuthHeader())
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sonarqube issues fetch failed: %w", err)
+	}
+	defer resp.Body.Close()
+	var result IssuesResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, err
 	}

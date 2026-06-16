@@ -1,4 +1,4 @@
-package api
+﻿package api
 
 import (
 	"net/http"
@@ -68,4 +68,15 @@ func (h *AuthHandler) RefreshHandler(c *gin.Context) {
 		return
 	}
 	response.Success(c, resp)
+}
+
+func (h *AuthHandler) UpdateProfileHandler(c *gin.Context) {
+	userIDVal, exists := c.Get("current_user_id")
+	if !exists { response.Fail(c, http.StatusUnauthorized, "not authenticated"); return }
+	var req service.UpdateProfileReq
+	if err := c.ShouldBindJSON(&req); err != nil { response.Fail(c, http.StatusBadRequest, err.Error()); return }
+	if err := h.authService.UpdateProfile(c.Request.Context(), userIDVal.(uint), req); err != nil {
+		response.Fail(c, http.StatusInternalServerError, err.Error()); return
+	}
+	response.Success(c, "profile updated")
 }

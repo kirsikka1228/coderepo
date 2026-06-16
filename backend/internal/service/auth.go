@@ -1,7 +1,8 @@
-package service
+﻿package service
 
 import (
 	"context"
+	"fmt"
 	"errors"
 	"time"
 
@@ -143,4 +144,25 @@ func (s *AuthService) generateTokenPair(user model.User) (*LoginResp, error) {
 	signedRefresh, _ := refreshToken.SignedString([]byte(jwtCfg.Secret))
 
 	return &LoginResp{Token: signedAccess, RefreshToken: signedRefresh, User: user}, nil
+
+}
+// UpdateProfileReq is the request for updating user profile
+type UpdateProfileReq struct {
+	Nickname  string `json:"nickname"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+// UpdateProfile updates the current user's nickname and/or avatar URL
+func (s *AuthService) UpdateProfile(ctx context.Context, userID uint, req UpdateProfileReq) error {
+	updates := map[string]interface{}{}
+	if req.Nickname != "" {
+		updates["nickname"] = req.Nickname
+	}
+	if req.AvatarURL != "" {
+		updates["avatar_url"] = req.AvatarURL
+	}
+	if len(updates) == 0 {
+		return fmt.Errorf("no fields to update")
+	}
+	return s.DB.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Updates(updates).Error
 }

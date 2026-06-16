@@ -1,4 +1,4 @@
-# **开发文档**
+﻿# **开发文档**
 
 ### **目录**
 
@@ -197,91 +197,119 @@ gitua 平台采用标准的**前后端分离架构**，旨在保证系统的高�
 
 ```bash
 gitua/
-├── backend/                  # Go 后端项目根目录
-│   ├── cmd/                  # 程序的编译入口
-│   │   └── server/           # main.go 所在位置
-│   │   │   └── main.go
-│   ├── configs/              # 配置文件模板 (YAML/JSON)
-│   │   │   └── config.yaml
-│   ├── data/
-│   ├── internal/             # 私有应用及库代码（包含各类单元测试与打桩）
-│   │   ├── api/              # 控制器层 (Handlers)，包含集成测试
-│   │   │   ├── auth_test.go
-│   │   │   ├── auth.go
-│   │   │   ├── automation_test.go
-│   │   │   ├── automation.go
-│   │   │   ├── file_test.go
-│   │   │   ├── file.go
-│   │   │   ├── member_test.go
-│   │   │   ├── member.go
-│   │   │   ├── mr_test.go
-│   │   │   ├── mr.go
-│   │   │   ├── repo_test.go
-│   │   │   ├── repo.go
-│   │   │   ├── ssh_key_test.go
-│   │   │   └── ssh_key.go
-│   │   ├── config/
-│   │   │   └── config.go
-│   │   ├── middleware/       # Gin 中间件
-│   │   │   ├── auth_test.go
-│   │   │   ├── auth.go
-│   │   │   ├── rbac_test.go
-│   │   │   └── rbac.go
-│   │   ├── model/            # 数据库 GORM 映射实体对象
-│   │   │   ├── file_metadata.go
-│   │   │   ├── mr.go
-│   │   │   ├── release.go
-│   │   │   ├── repository.go
-│   │   │   ├── ssh_key.go
-│   │   │   ├── user.go
-│   │   │   └── webhook.go
-│   │   ├── repository/       # 数据访问层 (DAO)，包含 sqlmock 测试
-│   │   │   ├── db.go
-│   │   │   └── minio.go
-│   │   └── service/          # 核心业务逻辑层，包含 GoMock 测试
-│   │   │   ├── auth_test.go
-│   │   │   ├── auth.go
-│   │   │   ├── automation_test.go
-│   │   │   ├── event_bus.go
-│   │   │   ├── file_test.go
-│   │   │   ├── file.go
-│   │   │   ├── member.go
-│   │   │   ├── mr.go
-│   │   │   ├── release.go
-│   │   │   ├── repo_test.go
-│   │   │   ├── repo.go
-│   │   │   ├── ssh_key.go
-│   │   │   └── webhook.go
-│   ├── pkg/                  # 可复用的公共库代码
-│   │   └── response/ 
-│   │   │   │   └── response.go
-│   ├── go.mod                # 依赖管理
-│   ├── go.sum
-│   └── Dockerfile            # 后端服务构建脚本
-│   ├── test/                     # 系统级/跨端集成测试与测试脚本（新添加）
-│   │   ├── integration/          # 端到端 (E2E) 核心业务流完整闭环测试
-│   │   │   ├── auth_rbac_e2e_test.go
-│   │   │   ├── file_upload_e2e_test.go
-│   │   │   ├── middleware_router_e2e_test.go
-│   │   │   ├── repository_browser_e2e_test.go
-│   │   │   ├── repository_git_e2e_test.go
-│   │   │   └── repository_mr_e2e_test.go
-│   │   ├── mock/                 # 全局静态 Mock 数据与第三方服务（如外部 Webhook）模拟配置
-│   │   └── scripts/              # 自动化测试运行、环境调配及覆盖率报告收集脚本
-├── frontend/                 # TypeScript 前端项目根目录
-│   ├── public/               # 静态资源
+├── backend/
+│   ├── cmd/
+│   │   └── server/
+│   │       └── main.go                — 应用入口：初始化配置、基础设施连接、装配 Service、启动 HTTP 网关与 Asynq 任务队列，优雅启停
+│   ├── configs/
+│   │       └── config.yaml            — YAML 配置文件：server、database、redis、minio、jwt、storage、sonarqube 等连接参数
+│   ├── data/                          — 裸仓库持久化存储目录（运行时生成）
+│   ├── internal/
+│   │   ├── api/                       — HTTP 处理层（Gin Handler）：参数校验、调用 Service、统一响应
+│   │   │   ├── auth_test.go           — 认证接口的 HTTP 层测试
+│   │   │   ├── auth.go                — 用户注册、登录、Token 刷新的 HTTP Handler
+│   │   │   ├── automation_test.go     — Release/Webhook 接口的 HTTP 层测试
+│   │   │   ├── automation.go          — 版本发布（Release）创建/列表、Webhook 配置增删查的 HTTP Handler
+│   │   │   ├── callback.go            — SonarQube Webhook 回调接收器：解析扫描结果，更新 MR 质量门禁状态
+│   │   │   ├── file_test.go           — 文件上传/管理接口的 HTTP 层测试
+│   │   │   ├── file.go                — 分块上传初始化/切片转发/合并完成、目录/文件增删改查下载的 HTTP Handler
+│   │   │   ├── member_test.go         — 成员管理接口的 HTTP 层测试
+│   │   │   ├── member.go              — 仓库成员添加/删除/角色更新/列表查询的 HTTP Handler（含 sentinel 错误映射）
+│   │   │   ├── mr_test.go             — 合并请求接口的 HTTP 层测试
+│   │   │   ├── mr.go                  — MR 创建/合并/强制合并/列表/详情/分支保护规则设置的 HTTP Handler
+│   │   │   ├── repo_test.go           — 仓库接口的 HTTP 层测试
+│   │   │   ├── repo.go                — 仓库 CRUD、分支/提交/Diff/文件树/blob、Web IDE 提交的 HTTP Handler
+│   │   │   ├── router.go              — 路由注册中心：装配 Gin 引擎、中间件链、RBAC 沙箱，定义完整 RESTful API 路由树
+│   │   │   ├── ssh_key_test.go        — SSH 密钥接口的 HTTP 层测试
+│   │   │   └── ssh_key.go             — 用户 SSH 公钥添加/列表的 HTTP Handler
+│   │   ├── config/                    — 全局配置模块
+│   │   │   ├── config_test.go         — 配置加载单元测试
+│   │   │   └── config.go              — Viper 加载 YAML 配置，暴露 GlobalConfig 单例（Server/DB/Redis/MinIO/JWT/Storage/SonarQube）
+│   │   ├── middleware/                — Gin 中间件层（请求拦截与预处理）
+│   │   │   ├── auth_test.go           — JWT 中间件测试
+│   │   │   ├── auth.go                — JWT 认证中间件：解析 Bearer Token，提取 UserID 注入上下文
+│   │   │   ├── limiter.go             — IP 限流中间件：基于内存滑动窗口限制单个 IP+路由的请求频率
+│   │   │   ├── rbac_test.go           — RBAC 中间件测试
+│   │   │   └── rbac.go                — 仓库级 RBAC 中间件：按 URL 参数解析仓库 ID，校验当前用户角色是否满足最小权限
+│   │   ├── model/                     — GORM 数据模型层（DB 表结构映射）
+│   │   │   ├── audit_log.go           — 操作审计日志实体（audit_logs 表）：记录敏感操作（force_merge 等）用于追溯
+│   │   │   ├── file_metadata.go       — 云盘文件元数据实体（files_metadata 表）：秒传 MD5、断点续传 UploadID、虚拟目录树索引
+│   │   │   ├── mr.go                  — 合并请求实体（merge_requests 表）+ 分支保护规则实体（branch_protections 表）
+│   │   │   ├── quality_gate.go        — 质量门禁结果实体（quality_gates 表）：记录 SonarQube 每次扫描的通过/失败状态
+│   │   │   ├── release.go             — 版本发布里程碑实体（releases 表）：绑定 Git Tag 名称与更新日志
+│   │   │   ├── repository.go          — 仓库实体（repositories 表）+ 仓库成员关系实体（repository_members 表）
+│   │   │   ├── role.go                — 角色枚举与权限权重系统：定义 reporter/developer/maintainer/owner 四级角色及 HasMinRole 比较方法
+│   │   │   ├── ssh_key.go             — 用户 SSH 公钥实体（user_ssh_keys 表）：支持 Git 协议物理认证
+│   │   │   ├── user.go                — 用户实体（users 表）：邮箱、Bcrypt 密码哈希、昵称、头像、软删除
+│   │   │   └── webhook.go             — Webhook 配置实体（webhooks 表）：外部回调 URL、订阅事件类型、HMAC 签名密钥
+│   │   ├── repository/                — 数据访问/基础设施层（DAO + 外部中间件连接）
+│   │   │   ├── db.go                  — PostgreSQL 连接初始化 + GORM AutoMigrate 自动建表/迁移所有模型
+│   │   │   ├── minio.go               — MinIO 客户端初始化：连接预检、自动创建存储桶、暴露全局 MinioClient
+│   │   │   ├── path_resolver_test.go  — 路径解析器单元测试
+│   │   │   ├── path_resolver.go       — 裸仓库磁盘路径解析器：根据 ownerID + repoName 统一构造本地物理路径
+│   │   │   ├── redis.go               — Redis 客户端连接初始化（供 Asynq 任务队列和缓存使用）
+│   │   │   └── store.go               — DBStore 接口抽象：Service 层依赖此接口而非全局 *gorm.DB，实现测试解耦
+│   │   ├── service/                   — 核心业务逻辑层（领域服务）
+│   │   │   ├── auth_test.go           — 认证服务单元测试
+│   │   │   ├── auth.go                — 用户注册（Bcrypt 哈希）、登录签发双令牌（Access + Refresh JWT）、Token 刷新
+│   │   │   ├── automation_test.go     — Release/Webhook 服务单元测试
+│   │   │   ├── event_bus.go           — 异步事件分发总线：1024 缓冲通道 + 后台 Worker，HMAC-SHA256 签名投递外部 Webhook
+│   │   │   ├── file_test.go           — 文件服务单元测试
+│   │   │   ├── file.go                — 分块上传全生命周期（秒传判定/断点续传/ComposeObject 合并）、目录/文件 CRUD、文件下载
+│   │   │   ├── member_test.go         — 成员服务单元测试
+│   │   │   ├── member.go              — 仓库成员管理：添加/删除/角色更新，含防最后 Owner 移除等安全约束
+│   │   │   ├── mr_test.go             — 合并请求服务单元测试
+│   │   │   ├── mr.go                  — MR 创建（含冲突检测+自动入队 SonarQube 扫描）、合并执行（分支保护+质量门禁）、强制合并（审计日志）、物理 Diff 生成
+│   │   │   ├── quota.go               — 存储配额服务：事务性原子预留空间（SELECT FOR UPDATE）、非原子检查、用量查询
+│   │   │   ├── release.go             — 版本发布服务：创建里程碑（落库+物理 Git Lightweight Tag）+ 推送事件到 EventBus
+│   │   │   ├── repo_test.go           — 仓库服务单元测试
+│   │   │   ├── repo.go                — 仓库核心引擎：创建（裸仓库 init 事务）、分支/提交/Diff 解析、文件树/blob 读取、Web IDE 提交（乐观锁）、软删除/恢复/15天清理
+│   │   │   ├── ssh_key.go             — SSH 密钥管理：公钥格式校验（crypto/ssh）、指纹提取、物理访问鉴权（公钥→用户→仓库 RBAC）
+│   │   │   └── webhook.go             — Webhook 配置管理：注册外部回调 URL、按仓库查询订阅列表
+│   │   ├── sonarqube/                 — 外部集成：SonarQube 客户端
+│   │   │   ├── client_test.go         — SonarQube 客户端单元测试
+│   │   │   └── client.go              — SonarQube REST API 封装：触发代码扫描（POST /api/ce/submit）、查询质量门禁状态（GET /api/qualitygates/project_status）
+│   │   └── task/                      — 异步任务队列层（Asynq / Redis）
+│   │       ├── client.go              — 任务客户端：入队任意类型任务（SonarQube 扫描、孤儿清理、仓库物理删除）
+│   │       ├── handlers_test.go       — 任务处理器单元测试
+│   │       ├── handlers.go            — 任务处理器实现：孤儿分块清理（24h 超时）、过期仓库硬删除、SonarQube 扫描触发及扫描超时状态轮询
+│   │       ├── scheduler.go           — 定时调度器：@every 1h 清理孤儿分块、每日 3:00 清理过期仓库、@every 5m 检测卡住的扫描
+│   │       ├── server.go              — Asynq 任务服务端：注册所有 Handler、启动后台 Worker（并发度 4）
+│   │       └── tasks.go               — 任务类型常量（sonar:scan / orphan:cleanup / repo:purge）及对应 Payload 结构体定义
+│   ├── pkg/                           — 可复用公共库（不依赖 internal）
+│   │   ├── errors/
+│   │   │   └── errors.go              — 语义化 Sentinel 错误定义（ErrConflict/Forbidden/NotFound/Unauthorized/BadRequest）及 HTTP 状态码映射
+│   │   ├── logger/
+│   │   │   └── logger.go              — 全局结构化 JSON 日志初始化（Go 标准库 log/slog）
+│   │   └── response/
+│   │       └── response.go            — 统一 JSON 响应格式封装：Success(code=200) / Fail(code, msg)
+│   ├── go.mod                         — Go 模块定义与依赖版本声明
+│   ├── go.sum                         — Go 模块依赖校验和
+│   ├── Dockerfile                     — 后端容器化构建文件
+│   ├── test_plan.md                   — 测试计划文档
+│   ├── coverage                       — 代码覆盖率报告输出
+│   └── test/                          — 端到端集成测试套件
+│       ├── integration/
+│       │   ├── auth_rbac_e2e_test.go          — 认证与 RBAC 全流程端到端测试
+│       │   ├── file_upload_e2e_test.go        — 文件分块上传→合并→下载完整闭环测试
+│       │   ├── middleware_router_e2e_test.go  — 中间件链与路由注册集成测试
+│       │   ├── repository_browser_e2e_test.go — 仓库浏览（目录树、文件内容读取）端到端测试
+│       │   ├── repository_git_e2e_test.go     — Git 操作（分支、提交历史、Diff）端到端测试
+│       │   └── repository_mr_e2e_test.go      — 合并请求创建→合并→质量门禁全流程端到端测试
+├── frontend/                  
+│   ├── public/               
 │   ├── src/
-│   │   ├── assets/           # 图片、样式表等
-│   │   ├── components/       # 全局复用的 UI 组件及组件测试
-│   │   ├── hooks/            # 自定义 React/Vue Hooks
-│   │   ├── layout/           # 页面整体布局组件
-│   │   ├── pages/            # 路由对应的页面视图
-│   │   ├── router/           # 前端路由配置与权限守卫
-│   │   ├── store/            # 全局状态管理及状态测试
-│   │   └── utils/            # 工具函数及单元测试 (Vitest/静态检查)
-│   └── package.json          # 依赖管理
-├── docker-compose.yml        # 容器编排文件，一键启动后端依赖服务栈
-└── .gitignore                # Git 忽略配置
+│   │   ├── assets/           
+│   │   ├── components/       
+│   │   ├── hooks/            
+│   │   ├── layout/           
+│   │   ├── pages/            
+│   │   ├── router/           
+│   │   ├── store/            
+│   │   └── utils/            
+│   └── package.json          
+├── docker-compose.yml        
+└── .gitignore                
 ```
 
 ### **3_4. 核心时序与数据流转设计**

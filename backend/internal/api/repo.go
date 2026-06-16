@@ -1,4 +1,4 @@
-package api
+﻿package api
 
 import (
 	"context" // ✨ 确保引入 context 包
@@ -28,6 +28,14 @@ type RepoServiceInterface interface {
 	DeleteBranch(ctx context.Context, repoID uint, branchName string) error
 	UpdateRepository(ctx context.Context, repoID uint, userID uint, req service.UpdateRepoReq) error
 	CommitFile(ctx context.Context, repoID uint, userID uint, req service.CommitFileReq) error
+	RenameBranch(ctx context.Context, repoID uint, oldName, newName string) error
+	GetCommitFiles(ctx context.Context, repoID uint, hashStr string) ([]service.CommitFileEntry, error)
+	SetDefaultBranch(ctx context.Context, repoID uint, branchName string) error
+	GetDefaultBranch(ctx context.Context, repoID uint) (string, error)
+	StarRepo(ctx context.Context, userID, repoID uint) error
+	UnstarRepo(ctx context.Context, userID, repoID uint) error
+	UpsertSonarQubeConfig(ctx context.Context, repoID uint, baseURL, projectKey, authToken string) error
+	GetSonarQubeConfig(ctx context.Context, repoID uint) (*model.RepoSonarQube, error)
 }
 
 type RepoHandler struct {

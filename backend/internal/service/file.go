@@ -1,4 +1,4 @@
-package service
+﻿package service
 
 import (
 	"context"
@@ -269,4 +269,17 @@ func (s *FileService) DownloadFile(ctx context.Context, repoID uint, fileID uint
 		return nil, "", err
 	}
 	return obj, meta.FileName, nil
+
+}
+// MoveFile changes the virtual file_path of a metadata record (cross-directory move)
+func (s *FileService) MoveFile(ctx context.Context, repoID, fileID uint, newPath string, userID uint) error {
+	if err := s.CheckRepositoryWriteAccess(ctx, repoID, userID); err != nil {
+		return err
+	}
+	if err := s.DB.WithContext(ctx).Model(&model.FileMetadata{}).
+		Where("id = ? AND repository_id = ?", fileID, repoID).
+		Update("file_path", newPath).Error; err != nil {
+		return fmt.Errorf("move file failed: %w", err)
+	}
+	return nil
 }
