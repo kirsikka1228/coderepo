@@ -30,6 +30,17 @@ func RateLimit(maxRequests int, perWindow time.Duration) gin.HandlerFunc {
 			entry = &rateEntry{count: 1, windowStart: now}
 			rateStore[key] = entry
 			rateStoreMu.Unlock()
+			c.Next()
+			return
 		}
+
+		entry.count++
+		rateStoreMu.Unlock()
+
+		if entry.count > maxRequests {
+			c.AbortWithStatusJSON(429, gin.H{"code": 429, "msg": "Too many requests, please try again later"})
+			return
+		}
+		c.Next()
 	}
 }

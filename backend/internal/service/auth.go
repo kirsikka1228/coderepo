@@ -38,8 +38,8 @@ type LoginReq struct {
 
 // LoginResp 登录成功返回的脱敏资料与 Token
 type LoginResp struct {
-	Token        string
-	RefreshToken string     `json:"token"`
+	Token        string     `json:"token"`
+	RefreshToken string     `json:"refresh_token"`
 	User         model.User `json:"user"`
 }
 

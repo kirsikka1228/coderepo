@@ -407,6 +407,50 @@ func (s *MRService) ForceMergeMR(ctx context.Context, repoID, mrID, userID uint,
 	return s.executeMerge(ctx, &mr, repoID, userID)
 }
 
+// CloseMR closes a merge request without merging
+func (s *MRService) CloseMR(ctx context.Context, repoID, mrID, userID uint) error {
+	var mr model.MergeRequest
+	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
+		return fmt.Errorf("%w: MR not found", perrors.ErrNotFound)
+	}
+	if mr.RepositoryID != repoID {
+		return fmt.Errorf("%w: security context mismatch", perrors.ErrForbidden)
+	}
+	if mr.Status != "open" {
+		return fmt.Errorf("only open MRs can be closed")
+	}
+	var member model.RepositoryMember
+	if err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
+		return fmt.Errorf("%w: not a repository member", perrors.ErrForbidden)
+	}
+	if !model.Role(member.Role).HasMinRole(model.RoleDeveloper) {
+		return fmt.Errorf("%w: insufficient permissions", perrors.ErrForbidden)
+	}
+	s.DB.WithContext(ctx).Model(&mr).Update("status", "closed")
+	s.auditAction(ctx, repoID, userID, "close_mr", fmt.Sprintf("Closed MR #%d (%s -> %s)", mrID, mr.SourceBranch, mr.TargetBranch))
+	return nil
+}
+
+// DeleteMR soft-deletes a merge request
+func (s *MRService) DeleteMR(ctx context.Context, repoID, mrID, userID uint) error {
+	var mr model.MergeRequest
+	if err := s.DB.WithContext(ctx).First(&mr, mrID).Error; err != nil {
+		return fmt.Errorf("%w: MR not found", perrors.ErrNotFound)
+	}
+	if mr.RepositoryID != repoID {
+		return fmt.Errorf("%w: security context mismatch", perrors.ErrForbidden)
+	}
+	var member model.RepositoryMember
+	if err := s.DB.WithContext(ctx).Where("repository_id = ? AND user_id = ?", repoID, userID).First(&member).Error; err != nil {
+		return fmt.Errorf("%w: not a repository member", perrors.ErrForbidden)
+	}
+	if !model.Role(member.Role).HasMinRole(model.RoleMaintainer) {
+		return fmt.Errorf("%w: only maintainer+ can delete MRs", perrors.ErrForbidden)
+	}
+	s.DB.WithContext(ctx).Delete(&mr)
+	return nil
+}
+
 // auditAction records an audit log entry
 func (s *MRService) auditAction(ctx context.Context, repoID, userID uint, action, detail string) {
 	repository.DB.WithContext(ctx).Create(&model.AuditLog{

@@ -16,6 +16,7 @@ import (
 type ReleaseServiceInterface interface {
 	CreateRelease(ctx context.Context, repoID uint, req service.CreateReleaseReq) (*model.Release, error)
 	ListReleases(ctx context.Context, repoID uint, page, pageSize int) ([]model.Release, error)
+	DeleteRelease(ctx context.Context, repoID, releaseID uint) error
 }
 
 // WebhookServiceInterface 🎯 契约定义：隔离 Webhook 持久化操作
@@ -101,4 +102,15 @@ func (h *AutomationHandler) ListWebhooksHandler(c *gin.Context) {
 		return
 	}
 	response.Success(c, hooks)
+}
+
+// DeleteReleaseHandler handles DELETE /repositories/:id/releases/:release_id
+func (h *AutomationHandler) DeleteReleaseHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	releaseID, _ := strconv.ParseUint(c.Param("release_id"), 10, 64)
+	if err := h.releaseService.DeleteRelease(c.Request.Context(), uint(repoID), uint(releaseID)); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "release deleted")
 }

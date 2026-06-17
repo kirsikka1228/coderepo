@@ -104,3 +104,15 @@ func (s *ReleaseService) ListReleases(ctx context.Context, repoID uint, page, pa
 		Find(&list).Error
 	return list, err
 }
+
+// DeleteRelease soft-deletes a release
+func (s *ReleaseService) DeleteRelease(ctx context.Context, repoID, releaseID uint) error {
+	var rel model.Release
+	if err := s.DB.WithContext(ctx).First(&rel, releaseID).Error; err != nil {
+		return fmt.Errorf("release not found")
+	}
+	if rel.RepositoryID != repoID {
+		return fmt.Errorf("release does not belong to this repository")
+	}
+	return s.DB.WithContext(ctx).Delete(&rel).Error
+}

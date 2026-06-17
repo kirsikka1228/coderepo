@@ -18,7 +18,9 @@ type MRServiceInterface interface {
 	GetMergeRequestList(ctx context.Context, repoID uint, status string, page, pageSize int) ([]model.MergeRequest, error)
 	GetMergeRequestDetail(ctx context.Context, repoID uint, mrID uint) (*service.MRDetailResp, error)
 	MergeMR(ctx context.Context, repoID uint, mrID uint, userID uint) error
-	ForceMergeMR(ctx context.Context, repoID uint, mrID uint, userID uint, reason string) error // 🎯 修正：对齐真实的业务方法名
+	ForceMergeMR(ctx context.Context, repoID uint, mrID uint, userID uint, reason string) error
+	CloseMR(ctx context.Context, repoID uint, mrID uint, userID uint) error
+	DeleteMR(ctx context.Context, repoID uint, mrID uint, userID uint) error
 	UpsertBranchProtection(ctx context.Context, repoID uint, req service.SetProtectionReq) error
 }
 
@@ -183,4 +185,28 @@ func (h *MRHandler) ForceMergeMRHandler(c *gin.Context) {
 		return
 	}
 	response.Success(c, "force merged")
+}
+
+// CloseMRHandler handles PUT /:id/mrs/:mr_id/close
+func (h *MRHandler) CloseMRHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	mrID, _ := strconv.ParseUint(c.Param("mr_id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	if err := h.mrService.CloseMR(c.Request.Context(), uint(repoID), uint(mrID), userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "mr closed")
+}
+
+// DeleteMRHandler handles DELETE /:id/mrs/:mr_id
+func (h *MRHandler) DeleteMRHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	mrID, _ := strconv.ParseUint(c.Param("mr_id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	if err := h.mrService.DeleteMR(c.Request.Context(), uint(repoID), uint(mrID), userID); err != nil {
+		response.Fail(c, 500, err.Error())
+		return
+	}
+	response.Success(c, "mr deleted")
 }

@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings" // ✨ 新增：用于标准切分 Diff 文本行
+	"path/filepath"
+	"strings"
 	"time"
 
 	perrors "gitua/pkg/errors"
@@ -70,9 +71,20 @@ func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (
 			return fmt.Errorf("仓库成员初始化失败: %v", err)
 		}
 
-		_, err = gogit.PlainInit(repoDiskPath, true)
+		_, err = gogit.PlainInit(repoDiskPath, false)
 		if err != nil {
-			return fmt.Errorf("磁盘物理裸仓库初始化失败: %v", err)
+			return fmt.Errorf("磁盘物理仓库初始化失败: %v", err)
+		}
+
+		// 创建初始 README 提交
+		repoObj, _ := gogit.PlainOpen(repoDiskPath)
+		if wt, err := repoObj.Worktree(); err == nil {
+			readmePath := filepath.Join(repoDiskPath, "README.md")
+			os.WriteFile(readmePath, []byte("# "+req.Name+"\n\n"+req.Description+"\n"), 0644)
+			wt.Add("README.md")
+			wt.Commit("chore: 初始化仓库", &gogit.CommitOptions{
+				Author: &object.Signature{Name: "gitua", Email: "gitua@localhost", When: time.Now()},
+			})
 		}
 
 		return nil
@@ -397,15 +409,14 @@ func (s *RepoService) PurgeExpiredRepositories(ctx context.Context, retentionDay
 
 // ListRepositories returns all repositories owned by or accessible to the given user
 func (s *RepoService) ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error) {
-	var repoIDs []uint
-	// Get repos where user is a member
-	s.DB.WithContext(ctx).Model(&model.RepositoryMember{}).Where("user_id = ?", userID).Pluck("repository_id", &repoIDs)
-	// Also get repos owned by user
 	var repos []model.Repository
 	s.DB.WithContext(ctx).Where("owner_id = ?", userID).Find(&repos)
+
+	var repoIDs []uint
+	s.DB.WithContext(ctx).Model(&model.RepositoryMember{}).Where("user_id = ?", userID).Pluck("repository_id", &repoIDs)
 	if len(repoIDs) > 0 {
 		var memberRepos []model.Repository
-		s.DB.WithContext(ctx).Where("id IN ?", repoIDs).Find(&memberRepos)
+		s.DB.WithContext(ctx).Where("id IN ? AND owner_id != ?", repoIDs, userID).Find(&memberRepos)
 		repos = append(repos, memberRepos...)
 	}
 	return repos, nil

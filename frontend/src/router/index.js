@@ -1,14 +1,24 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import AppLayout from '../components/AppLayout.vue'
 
 const routes = [
+  { path: '/', name: 'Home', component: () => import('../views/HomeView.vue') },
   { path: '/login', name: 'Login', component: () => import('../views/LoginView.vue'), meta: { guest: true } },
   { path: '/register', name: 'Register', component: () => import('../views/RegisterView.vue'), meta: { guest: true } },
-  { path: '/dashboard', name: 'Dashboard', component: () => import('../views/DashboardView.vue'), meta: { auth: true } },
-  { path: '/:owner/:repo', name: 'Repo', component: () => import('../views/RepoView.vue'), meta: { auth: true } },
-  { path: '/:owner/:repo/blob/*', name: 'FileBlob', component: () => import('../views/FileView.vue'), meta: { auth: true } },
-  { path: '/:owner/:repo/mrs', name: 'MRList', component: () => import('../views/MRListView.vue'), meta: { auth: true } },
-  { path: '/:owner/:repo/mr/:id', name: 'MRDetail', component: () => import('../views/MRDetailView.vue'), meta: { auth: true } },
-  { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
+  {
+    path: '/',
+    component: AppLayout,
+    meta: { auth: true },
+    children: [
+      { path: 'dashboard', name: 'Dashboard', component: () => import('../views/DashboardView.vue') },
+      { path: 'profile', name: 'Profile', component: () => import('../views/ProfileView.vue') },
+      { path: ':owner/:repo', name: 'Repo', component: () => import('../views/RepoView.vue') },
+      { path: ':owner/:repo/blob/:pathMatch(.*)', name: 'FileBlob', component: () => import('../views/FileView.vue') },
+      { path: ':owner/:repo/mrs', name: 'MRList', component: () => import('../views/MRListView.vue') },
+      { path: ':owner/:repo/mr/:id', name: 'MRDetail', component: () => import('../views/MRDetailView.vue') },
+    ]
+  },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
 const router = createRouter({ history: createWebHistory(), routes })

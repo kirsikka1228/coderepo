@@ -80,6 +80,8 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
 		repoGroup.POST("/:id/mrs/:mr_id/force-merge", middleware.RequireRepoRole("maintainer"), mrHandler.ForceMergeMRHandler)
 			repoGroup.POST("/:id/mrs/:mr_id/merge", middleware.RequireRepoRole("maintainer"), mrHandler.MergeMRHandler)
+		repoGroup.PUT("/:id/mrs/:mr_id/close", middleware.RequireRepoRole("developer"), mrHandler.CloseMRHandler)
+		repoGroup.DELETE("/:id/mrs/:mr_id", middleware.RequireRepoRole("maintainer"), mrHandler.DeleteMRHandler)
 
 			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
 			repoGroup.GET("/:id/tree", middleware.RequireRepoRole("reporter"), repoHandler.GetFileTreeHandler)
@@ -116,6 +118,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			// 自动化相关（对齐 automation.go 真实方法名）
 			repoGroup.POST("/:id/releases", middleware.RequireRepoRole("maintainer"), autoHandler.CreateReleaseHandler)
 			repoGroup.GET("/:id/releases", middleware.RequireRepoRole("reporter"), autoHandler.ListReleasesHandler)
+		repoGroup.DELETE("/:id/releases/:release_id", middleware.RequireRepoRole("maintainer"), autoHandler.DeleteReleaseHandler)
 			repoGroup.POST("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.AddWebhookHandler)
 			repoGroup.GET("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.ListWebhooksHandler)
 			repoGroup.GET("/:id/sonarqube/issues", middleware.RequireRepoRole("reporter"), SonarQubeIssuesHandler)

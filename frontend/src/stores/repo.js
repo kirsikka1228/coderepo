@@ -10,6 +10,15 @@ export const useRepoStore = defineStore('repo', () => {
   const readme = ref('')
   const loading = ref(false)
 
+  async function fetchRepos() {
+    try {
+      const { data } = await repoAPI.list()
+      repos.value = data.data || []
+    } catch (e) {
+      // silently fail
+    }
+  }
+
   async function fetchBranches(repoId) {
     const { data } = await repoAPI.getBranches(repoId)
     branches.value = data.data || []
@@ -25,5 +34,5 @@ export const useRepoStore = defineStore('repo', () => {
     return data.data || []
   }
 
-  return { repos, currentRepo, branches, files, readme, loading, fetchBranches, fetchCommits, fetchDiff }
+  return { repos, currentRepo, branches, files, readme, loading, fetchRepos, fetchBranches, fetchCommits, fetchDiff }
 })
