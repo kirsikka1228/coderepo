@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { repoAPI, mrAPI } from '../api'
 import { useToastStore } from '../stores/toast'
@@ -8,7 +8,8 @@ import { GitBranch, Folder, File, GitCommit, GitPullRequest, Plus, FolderOpen, S
 const route = useRoute()
 const router = useRouter()
 const toast = useToastStore()
-const owner = route.params.owner; const repoName = route.params.repo
+const owner = computed(() => route.params.owner)
+const repoName = computed(() => route.params.repo)
 const repoId = ref(null); const branch = ref('main'); const branches = ref([])
 const files = ref([]); const commits = ref([]); const mrs = ref([])
 const loading = ref(true); const currentPath = ref('')
@@ -26,9 +27,9 @@ const starred = ref(false)
 
 async function resolveRepo() {
   try {
-    const { data } = await repoAPI.getByOwnerName(owner, repoName)
+    const { data } = await repoAPI.getByOwnerName(owner.value, repoName.value)
     repoId.value = data.data?.id || data.id
-    editName.value = repoName; editDesc.value = data.data?.description || ''
+    editName.value = repoName.value; editDesc.value = data.data?.description || ''
   } catch { toast.error('加载仓库失败') }
 }
 async function fetchBranches() {
@@ -83,10 +84,10 @@ function loadTab() {
 function switchTab(t) { activeTab.value = t; loadTab() }
 function goToFile(f) {
   if (f.type === 'tree' || f.type === 'dir') { currentPath.value = f.path || f.name; fetchTree() }
-  else router.push({ path: `/${owner}/${repoName}/blob/${f.path || f.name}`, query: { branch: branch.value } })
+  else router.push({ path: `/${owner.value}/${repoName.value}/blob/${f.path || f.name}`, query: { branch: branch.value } })
 }
 function navUp() { if (!currentPath.value) return; const p = currentPath.value.split('/'); p.pop(); currentPath.value = p.join('/'); fetchTree() }
-function goToMR(mr) { router.push(`/${owner}/${repoName}/mr/${mr.id}`) }
+function goToMR(mr) { router.push(`/${owner.value}/${repoName.value}/mr/${mr.id}`) }
 
 async function createMR() {
   if (!mrForm.value.title || !mrForm.value.source_branch || !mrForm.value.target_branch) { toast.error('请填写所有必填字段'); return }
@@ -124,6 +125,19 @@ async function toggleStar() {
 }
 
 watch(branch, () => { currentPath.value = ''; loadTab() })
+
+watch([() => route.params.owner, () => route.params.repo], async () => {
+  loading.value = true
+  repoId.value = null
+  branches.value = []
+  files.value = []
+  commits.value = []
+  mrs.value = []
+  currentPath.value = ''
+  await resolveRepo()
+  if (repoId.value) { await fetchBranches(); fetchTree() }
+  else { loading.value = false }
+})
 
 onMounted(async () => {
   await resolveRepo()

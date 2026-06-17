@@ -410,13 +410,13 @@ func (s *RepoService) PurgeExpiredRepositories(ctx context.Context, retentionDay
 // ListRepositories returns all repositories owned by or accessible to the given user
 func (s *RepoService) ListRepositories(ctx context.Context, userID uint) ([]model.Repository, error) {
 	var repos []model.Repository
-	s.DB.WithContext(ctx).Where("owner_id = ?", userID).Find(&repos)
+	s.DB.WithContext(ctx).Preload("User").Where("owner_id = ?", userID).Find(&repos)
 
 	var repoIDs []uint
 	s.DB.WithContext(ctx).Model(&model.RepositoryMember{}).Where("user_id = ?", userID).Pluck("repository_id", &repoIDs)
 	if len(repoIDs) > 0 {
 		var memberRepos []model.Repository
-		s.DB.WithContext(ctx).Where("id IN ? AND owner_id != ?", repoIDs, userID).Find(&memberRepos)
+		s.DB.WithContext(ctx).Preload("User").Where("id IN ? AND owner_id != ?", repoIDs, userID).Find(&memberRepos)
 		repos = append(repos, memberRepos...)
 	}
 	return repos, nil

@@ -1,13 +1,14 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { repoAPI } from '../api'
 import { useToastStore } from '../stores/toast'
 import { ArrowLeft, Download } from 'lucide-vue-next'
 
 const route = useRoute(); const router = useRouter(); const toast = useToastStore()
-const owner = route.params.owner; const repoName = route.params.repo
-const filePath = Array.isArray(route.params.pathMatch) ? route.params.pathMatch.join('/') : route.params.pathMatch
+const owner = computed(() => route.params.owner)
+const repoName = computed(() => route.params.repo)
+const filePath = computed(() => Array.isArray(route.params.pathMatch) ? route.params.pathMatch.join('/') : route.params.pathMatch)
 const branch = computed(() => route.query.branch || 'main')
 const code = ref(''); const loading = ref(true); const repoId = ref(null)
 const language = computed(() => { const e = (filePath||'').split('.').pop()?.toLowerCase(); const m = { go:'go',js:'javascript',ts:'typescript',vue:'vue',py:'python',rs:'rust',java:'java',c:'c',cpp:'cpp',css:'css',html:'html',json:'json',md:'markdown',yml:'yaml',yaml:'yaml',xml:'xml',sql:'sql',sh:'bash',toml:'toml' }; return m[e]||'' })
@@ -23,16 +24,21 @@ function hl(line) {
   }).join('')
 }
 
-onMounted(async () => {
+onMounted(loadFile)
+watch([() => route.params.owner, () => route.params.repo, () => route.params.pathMatch], loadFile)
+
+async function loadFile() {
+  loading.value = true
+  code.value = ''
   try {
-    const { data } = await repoAPI.getByOwnerName(owner, repoName)
+    const { data } = await repoAPI.getByOwnerName(owner.value, repoName.value)
     repoId.value = data.data?.id || data.id
     if (!repoId.value) { toast.error('仓库不存在'); loading.value = false; return }
-    const blob = await repoAPI.getBlob(repoId.value, { branch: branch.value, path: filePath })
+    const blob = await repoAPI.getBlob(repoId.value, { branch: branch.value, path: filePath.value })
     code.value = typeof blob.data === 'string' ? blob.data : ''
   } catch { toast.error('加载文件失败') }
   finally { loading.value = false }
-})
+}
 </script>
 <template>
     <main class="flex-1 overflow-y-auto animate-fade-in">
