@@ -1,4 +1,4 @@
-package task
+﻿package task
 
 import (
 	"context"
@@ -91,6 +91,12 @@ func HandleSonarScan(ctx context.Context, t *asynq.Task) error {
 		return nil
 	}
 
+	// Check for per-repo SonarQube configuration
+	var repoSQ model.RepoSonarQube
+	if err := repository.DB.WithContext(ctx).Where("repository_id = ?", p.RepoID).First(&repoSQ).Error; err == nil {
+		cfg.BaseURL = repoSQ.BaseURL
+		cfg.AuthToken = repoSQ.AuthToken
+	}
 	sq := sonarqube.NewClient(cfg.BaseURL, cfg.AuthToken)
 	_, err := sq.TriggerScan(p.ProjectKey, fmt.Sprintf("mr-%d", p.MRID))
 	if err != nil {

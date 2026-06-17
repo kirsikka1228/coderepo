@@ -1,4 +1,4 @@
-package api
+﻿package api
 
 import (
 	"gitua/internal/middleware"
@@ -54,6 +54,8 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		{
 			// 创建仓库
 			repoGroup.POST("", repoHandler.CreateRepoHandler)
+			repoGroup.GET("", repoHandler.ListRepositoriesHandler)
+			repoGroup.GET("/lookup", repoHandler.GetRepoByNameHandler)
 			repoGroup.DELETE("/:id", middleware.RequireRepoRole("owner"), repoHandler.DeleteRepoHandler)
 			repoGroup.POST("/:id/restore", middleware.RequireRepoRole("owner"), repoHandler.RestoreRepoHandler)
 
@@ -62,6 +64,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			// Repo 相关（对齐 repo.go 真实方法名）
 			repoGroup.GET("/:id/branches", middleware.RequireRepoRole("reporter"), repoHandler.GetBranchesHandler)
 			repoGroup.GET("/:id/commits", middleware.RequireRepoRole("reporter"), repoHandler.GetCommitsHandler)
+			repoGroup.GET("/:id/commits/:hash/files", middleware.RequireRepoRole("reporter"), repoHandler.GetCommitFilesHandler)
 			repoGroup.GET("/:id/diff", middleware.RequireRepoRole("reporter"), repoHandler.GetRepoDiffHandler)
 
 			// 成员管理相关（对齐 member.go 真实方法名）
@@ -76,6 +79,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			repoGroup.GET("/:id/mrs/:mr_id", middleware.RequireRepoRole("reporter"), mrHandler.GetMRDetailHandler)
 			repoGroup.POST("/:id/protections", middleware.RequireRepoRole("maintainer"), mrHandler.SetProtectionHandler)
 		repoGroup.POST("/:id/mrs/:mr_id/force-merge", middleware.RequireRepoRole("maintainer"), mrHandler.ForceMergeMRHandler)
+			repoGroup.POST("/:id/mrs/:mr_id/merge", middleware.RequireRepoRole("maintainer"), mrHandler.MergeMRHandler)
 
 			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
 			repoGroup.GET("/:id/tree", middleware.RequireRepoRole("reporter"), repoHandler.GetFileTreeHandler)
@@ -83,9 +87,14 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		// Branch operations
 		repoGroup.POST("/:id/branches", middleware.RequireRepoRole("developer"), repoHandler.CreateBranchHandler)
 		repoGroup.DELETE("/:id/branches/:branch_name", middleware.RequireRepoRole("maintainer"), repoHandler.DeleteBranchHandler)
+			repoGroup.PUT("/:id/branches/:branch_name", middleware.RequireRepoRole("maintainer"), repoHandler.RenameBranchHandler)
 
 		// Repository settings
 		repoGroup.PUT("/:id", middleware.RequireRepoRole("owner"), repoHandler.UpdateRepoHandler)
+			repoGroup.GET("/:id/default-branch", middleware.RequireRepoRole("reporter"), repoHandler.GetDefaultBranchHandler)
+			repoGroup.PUT("/:id/default-branch", middleware.RequireRepoRole("maintainer"), repoHandler.SetDefaultBranchHandler)
+			repoGroup.POST("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.StarRepoHandler)
+			repoGroup.DELETE("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.UnstarRepoHandler)
 
 		// Web IDE commit
 		repoGroup.POST("/:id/commit", middleware.RequireRepoRole("developer"), repoHandler.CommitFileHandler)
@@ -98,6 +107,8 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		repoGroup.POST("/:id/dirs", middleware.RequireRepoRole("developer"), fileHandler.CreateDirHandler)
 		repoGroup.DELETE("/:id/files/:file_id", middleware.RequireRepoRole("developer"), fileHandler.DeleteFileHandler)
 		repoGroup.PUT("/:id/files/:file_id/rename", middleware.RequireRepoRole("developer"), fileHandler.RenameFileHandler)
+			repoGroup.PUT("/:id/files/:file_id/move", middleware.RequireRepoRole("developer"), fileHandler.MoveFileHandler)
+			repoGroup.POST("/:id/files/download-zip", middleware.RequireRepoRole("reporter"), fileHandler.DownloadZipHandler)
 		repoGroup.GET("/:id/files/:file_id/download", middleware.RequireRepoRole("reporter"), fileHandler.DownloadFileHandler)
 
 		repoGroup.POST("/:id/files/complete", middleware.RequireRepoRole("developer"), fileHandler.CompleteUploadHandler)
@@ -107,12 +118,16 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			repoGroup.GET("/:id/releases", middleware.RequireRepoRole("reporter"), autoHandler.ListReleasesHandler)
 			repoGroup.POST("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.AddWebhookHandler)
 			repoGroup.GET("/:id/webhooks", middleware.RequireRepoRole("maintainer"), autoHandler.ListWebhooksHandler)
+			repoGroup.GET("/:id/sonarqube/issues", middleware.RequireRepoRole("reporter"), SonarQubeIssuesHandler)
+			repoGroup.PUT("/:id/sonarqube-config", middleware.RequireRepoRole("maintainer"), repoHandler.UpsertSonarQubeConfigHandler)
+			repoGroup.GET("/:id/sonarqube-config", middleware.RequireRepoRole("maintainer"), repoHandler.GetSonarQubeConfigHandler)
 		}
 
 		// 🔑 D. 用户自服务专区（受 JWT 保护，对齐 ssh_key.go 真实方法名）
 		userProtectedGroup := v1.Group("/users")
 		userProtectedGroup.Use(middleware.JWTAuthMiddleware())
 		{
+			userProtectedGroup.PUT("/profile", authHandler.UpdateProfileHandler)
 			userProtectedGroup.POST("/ssh_keys", sshKeyHandler.AddSSHKeyHandler)
 			userProtectedGroup.GET("/ssh_keys", sshKeyHandler.ListSSHKeysHandler)
 		}
