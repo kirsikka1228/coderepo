@@ -16,6 +16,7 @@ const routes = [
       { path: ':owner/:repo/blob/:pathMatch(.*)', name: 'FileBlob', component: () => import('../views/FileView.vue') },
       { path: ':owner/:repo/mrs', name: 'MRList', component: () => import('../views/MRListView.vue') },
       { path: ':owner/:repo/mr/:id', name: 'MRDetail', component: () => import('../views/MRDetailView.vue') },
+      { path: ':owner/:repo/commit/:hash', name: 'Commit', component: () => import('../views/CommitView.vue') },
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },

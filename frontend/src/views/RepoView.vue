@@ -11,7 +11,8 @@ const router = useRouter()
 const toast = useToastStore()
 const owner = computed(() => route.params.owner)
 const repoName = computed(() => route.params.repo)
-const repoId = ref(null); const branch = ref('main'); const branches = ref([])
+const repoId = ref(null); const branch = ref(''); const branches = ref([])
+const repoDesc = ref('')
 const files = ref([]); const commits = ref([]); const mrs = ref([])
 const loading = ref(true); const currentPath = ref('')
 const tabs = ['文件', '提交', '合并请求', '议题', '发布']
@@ -37,6 +38,7 @@ async function resolveRepo() {
     const { data } = await repoAPI.getByOwnerName(owner.value, repoName.value)
     repoId.value = data.data?.id || data.id
     editName.value = repoName.value; editDesc.value = data.data?.description || ''
+    repoDesc.value = data.data?.description || ''
   } catch { toast.error('加载仓库失败') }
 }
 async function fetchBranches() {
@@ -50,13 +52,12 @@ async function fetchBranches() {
   } catch {}
 }
 async function fetchTree() {
-  if (!repoId.value) return; loading.value = true
+  if (!repoId.value) return
   try {
     const p = { branch: branch.value }; if (currentPath.value) p.path = currentPath.value
     const { data } = await repoAPI.getTree(repoId.value, p)
     files.value = data.data || []
   } catch { toast.error('加载文件失败') }
-  finally { loading.value = false }
 }
 async function fetchCommits() {
   if (!repoId.value) return; loading.value = true
@@ -117,11 +118,14 @@ async function createIssue() {
     toast.success('议题创建成功'); fetchIssues()
   } catch (e) { toast.error(e.response?.data?.msg || '创建失败') }
 }
-function loadTab() {
-  activeTab.value === '文件' ? (fetchTree(), fetchReadme()) :
-  activeTab.value === '提交' ? fetchCommits() :
-  activeTab.value === '合并请求' ? fetchMRs() :
-  activeTab.value === '议题' ? fetchIssues() : fetchReleases()
+async function loadTab() {
+  loading.value = true
+  if (activeTab.value === '文件') { await fetchTree(); await fetchReadme() }
+  else if (activeTab.value === '提交') await fetchCommits()
+  else if (activeTab.value === '合并请求') await fetchMRs()
+  else if (activeTab.value === '议题') await fetchIssues()
+  else await fetchReleases()
+  loading.value = false
 }
 function switchTab(t) { activeTab.value = t; loadTab() }
 function goToFile(f) {
@@ -163,7 +167,11 @@ async function toggleStar() {
   try {
     if (starred.value) { await repoAPI.unstar(repoId.value); starred.value = false }
     else { await repoAPI.star(repoId.value); starred.value = true; toast.success('已收藏') }
-  } catch {}
+  } catch { toast.error('操作失败') }
+}
+async function checkStar() {
+  try { const { data } = await repoAPI.checkStar(repoId.value); starred.value = data.data?.starred || false }
+  catch {}
 }
 function copyCloneUrl() {
   const url = `${owner.value}/${repoName.value}.git`
@@ -183,23 +191,25 @@ watch(branch, () => { currentPath.value = ''; loadTab() })
 watch([() => route.params.owner, () => route.params.repo], async () => {
   loading.value = true
   repoId.value = null
-  branches.value = []
-  files.value = []
-  commits.value = []
-  mrs.value = []
-  issues.value = []
-  releases.value = []
-  currentPath.value = ''
-  readmeHtml.value = ''
+  files.value = []; commits.value = []; mrs.value = []; issues.value = []; releases.value = []
+  currentPath.value = ''; readmeHtml.value = ''
   await resolveRepo()
-  if (repoId.value) { await fetchBranches(); fetchTree(); fetchReadme(); fetchMembers() }
-  else { loading.value = false }
+  if (repoId.value) {
+    await fetchBranches()
+    await Promise.all([fetchTree(), fetchReadme()])
+    fetchMembers(); checkStar()
+  }
+  loading.value = false
 })
 
 onMounted(async () => {
   await resolveRepo()
-  if (repoId.value) { await fetchBranches(); fetchTree(); fetchReadme(); fetchMembers() }
-  else { loading.value = false }
+  if (repoId.value) {
+    await fetchBranches()
+    await Promise.all([fetchTree(), fetchReadme()])
+    fetchMembers(); checkStar()
+  }
+  loading.value = false
 })
 </script>
 <template>
@@ -235,6 +245,7 @@ onMounted(async () => {
           </span>
         </div>
       </div>
+      <div v-if="repoDesc" class="border-b border-gh-border bg-gh-surface px-8 py-2 text-sm text-gh-muted">{{ repoDesc }}</div>
       <div class="max-w-5xl mx-auto px-8 py-4">
         <div v-if="loading" class="flex justify-center py-12"><div class="w-8 h-8 border-2 border-gh-accent/30 border-t-gh-accent rounded-full animate-spin"></div></div>
 
@@ -274,7 +285,7 @@ onMounted(async () => {
           </div>
           <div v-if="commits.length===0 && !loading" class="text-center py-16"><GitCommit class="w-12 h-12 text-gh-muted mx-auto mb-3 opacity-30" /><p class="text-gh-muted text-lg">暂无提交</p></div>
           <div v-else class="border border-gh-border rounded-gh bg-gh-surface overflow-hidden">
-            <div v-for="c in commits" :key="c.hash" class="px-4 py-3 border-b border-gh-border last:border-b-0 hover:bg-gh-bg transition-colors">
+            <div v-for="c in commits" :key="c.hash" class="px-4 py-3 border-b border-gh-border last:border-b-0 hover:bg-gh-bg transition-colors cursor-pointer" @click="router.push(`/${owner}/${repoName}/commit/${c.hash}`)">
               <div class="flex items-start gap-2">
                 <GitCommit class="w-4 h-4 text-gh-muted mt-0.5 shrink-0" />
                 <div class="flex-1 min-w-0">

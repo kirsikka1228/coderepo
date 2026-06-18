@@ -14,7 +14,9 @@ const toast = useToastStore()
 const loading = ref(true)
 const creating = ref(false)
 const repos = computed(() => repoStore.repos)
+const starredRepos = ref([])
 const showNewModal = ref(false)
+const activeFilter = ref('all')
 const showSettings = ref(null)
 const editName = ref('')
 const editDesc = ref('')
@@ -23,7 +25,13 @@ const newDesc = ref('')
 const newPrivate = ref(false)
 
 onMounted(async () => {
-  try { await repoStore.fetchRepos() } catch { toast.error('加载仓库列表失败') }
+  try { 
+    await repoStore.fetchRepos()
+    const res = await repoAPI.listStarred()
+    if (res.data && res.data.data) {
+      starredRepos.value = res.data.data.map(r => r.id)
+    }
+  } catch (e) { console.error('Star load error:', e) }
   finally { loading.value = false }
 })
 
@@ -98,8 +106,13 @@ function timeAgo(d) {
           </div>
           <div class="bg-gh-surface border border-gh-border rounded-xl p-4 flex items-center gap-3">
             <div class="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center"><Star class="w-5 h-5 text-purple-600" /></div>
-            <div><p class="text-2xl font-bold text-gh-text">0</p><p class="text-xs text-gh-muted">星标收藏</p></div>
+            <div><p class="text-2xl font-bold text-gh-text">{{ starredRepos.length }}</p><p class="text-xs text-gh-muted">星标收藏</p></div>
           </div>
+        </div>
+        <!-- Filters -->
+        <div class="flex gap-2 mb-6">
+          <button @click="activeFilter='all'" :class="['text-sm px-3 py-1 rounded-full transition-colors', activeFilter==='all'?'bg-gh-accent text-white':'border border-gh-border text-gh-muted hover:text-gh-text']">全部</button>
+          <button @click="activeFilter='starred'" :class="['text-sm px-3 py-1 rounded-full transition-colors', activeFilter==='starred'?'bg-gh-accent text-white':'border border-gh-border text-gh-muted hover:text-gh-text']">星标收藏</button>
         </div>
         <div v-if="loading" class="space-y-4">
           <div v-for="i in 3" :key="i" class="bg-gh-surface border border-gh-border rounded-gh p-5 animate-pulse">
@@ -107,14 +120,14 @@ function timeAgo(d) {
             <div class="h-3 bg-gh-border rounded w-full mb-2"></div>
           </div>
         </div>
-        <div v-else-if="repos.length === 0" class="text-center py-16">
+        <div v-else-if="(activeFilter==='starred' ? repos.filter(r => starredRepos.includes(r.id)) : repos).length === 0" class="text-center py-16">
           <FolderGit2 class="w-16 h-16 text-gh-muted mx-auto mb-4 opacity-30" />
           <p class="text-gh-muted text-lg">还没有仓库</p>
           <p class="text-gh-muted text-sm mt-1">创建一个开始使用吧</p>
           <button @click="showNewModal = true" class="mt-4 px-5 py-2 bg-gh-accent text-white rounded-gh text-sm font-medium hover:bg-gh-accent-hover transition-colors">创建仓库</button>
         </div>
         <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <article v-for="r in repos" :key="r.id" @click="goToRepo(r)"
+          <article v-for="r in (activeFilter==='starred' ? repos.filter(r => starredRepos.includes(r.id)) : repos)" :key="r.id" @click="goToRepo(r)"
             class="bg-gh-surface border border-gh-border rounded-gh p-5 cursor-pointer hover:border-gh-accent hover:-translate-y-0.5 hover:shadow-md transition-all duration-150 shadow-sm relative group">
             <button @click="openSettings(r, $event)" class="absolute top-3 right-3 p-1 rounded-gh opacity-0 group-hover:opacity-100 hover:bg-gh-bg transition-all text-gh-muted" title="仓库设置">
               <Settings class="w-4 h-4" />
@@ -125,6 +138,7 @@ function timeAgo(d) {
                 <h3 class="font-semibold text-gh-text">{{ r.owner?.nickname || auth.user?.nickname || 'me' }}/<span class="font-bold">{{ r.name }}</span></h3>
               </div>
               <span class="text-xs px-2 py-0.5 rounded-full border shrink-0" :class="r.is_private ? 'border-gh-warning text-gh-warning' : 'border-gh-border text-gh-muted'">{{ r.is_private ? '私有' : '公开' }}</span>
+              <Star v-if="starredRepos.includes(r.id)" class="w-3.5 h-3.5 text-gh-warning shrink-0" fill="currentColor" />
             </div>
             <p class="text-sm text-gh-muted mb-4 line-clamp-2">{{ r.description || '暂无描述' }}</p>
             <div class="flex items-center gap-4 text-xs text-gh-muted">
