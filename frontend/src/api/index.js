@@ -42,6 +42,8 @@ export const repoAPI = {
   getReleases: id => api.get('/repositories/' + id + '/releases'),
   getDefaultBranch: id => api.get('/repositories/' + id + '/default-branch'),
   setDefaultBranch: (id, branch) => api.put('/repositories/' + id + '/default-branch', { branch_name: branch }),
+  fork: (id, name) => api.post('/repositories/' + id + '/fork', { name }),
+  downloadZip: (id, fileIds) => api.post('/repositories/' + id + '/files/download-zip', { file_ids: fileIds }, { responseType: 'blob' }),
 }
 export const mrAPI = {
   list: (id, p) => api.get('/repositories/' + id + '/mrs', { params: p }),
@@ -55,5 +57,10 @@ export const fileAPI = {
   delete: (id, fid) => api.delete('/repositories/' + id + '/files/' + fid),
   rename: (id, fid, name) => api.put('/repositories/' + id + '/files/' + fid + '/rename', { new_name: name }),
   upload: (id, fd, onProgress) => api.post('/repositories/' + id + '/files/init', fd, onProgress ? { onUploadProgress: onProgress } : {}),
+}
+export const issueAPI = {
+  list: (id, p) => api.get('/repositories/' + id + '/issues', { params: p }),
+  create: (id, d) => api.post('/repositories/' + id + '/issues', d),
+  close: (id, iid) => api.put('/repositories/' + id + '/issues/' + iid + '/close'),
 }
 export default api

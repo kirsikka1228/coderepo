@@ -5,11 +5,13 @@ import { useAuthStore } from '../stores/auth'
 import { useRepoStore } from '../stores/repo'
 import { repoAPI } from '../api'
 import { useToastStore } from '../stores/toast'
-import { FolderGit2, Plus, LogOut, Search, User } from 'lucide-vue-next'
+import { FolderGit2, Plus, LogOut, Search, User, Moon, Sun } from 'lucide-vue-next'
+import { useThemeStore } from '../stores/theme'
 
 const router = useRouter()
 const auth = useAuthStore()
 const repoStore = useRepoStore()
+const theme = useThemeStore()
 const toast = useToastStore()
 const search = ref('')
 const showNewModal = ref(false)
@@ -63,6 +65,11 @@ async function createRepo() {
           <User class="w-3.5 h-3.5 text-gh-accent" />
         </div>
         <span class="truncate text-white">{{ auth.user?.nickname || '用户' }}</span>
+      </button>
+      <button @click="theme.toggle()" class="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-gh hover:bg-slate-800 transition-colors text-slate-400">
+        <Sun v-if="theme.dark" class="w-4 h-4" />
+        <Moon v-else class="w-4 h-4" />
+        {{ theme.dark ? '亮色模式' : '暗色模式' }}
       </button>
       <button @click="showNewModal = true" class="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-gh hover:bg-slate-800 transition-colors">
         <Plus class="w-4 h-4" /> 新建仓库

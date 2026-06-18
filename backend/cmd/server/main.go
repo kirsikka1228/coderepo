@@ -64,7 +64,8 @@ func main() {
 		MRSvc:      service.NewMRService(dbStore, pathResolver),      // 指针类型实现接口
 		ReleaseSvc: service.NewReleaseService(dbStore, pathResolver), // 指针类型实现接口
 		WebhookSvc: service.NewWebhookService(dbStore), // 指针类型实现接口
-		SSHKeySvc:  service.NewSSHKeyService(dbStore),  // 指针类型实现接口
+		SSHKeySvc:  service.NewSSHKeyService(dbStore),
+		IssueSvc:   service.NewIssueService(dbStore),
 	}
 
 	// 5. 注入路由引擎

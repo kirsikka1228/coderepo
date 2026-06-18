@@ -61,6 +61,7 @@ func InitDB() *gorm.DB {
 		&model.AuditLog{},
 		&model.Star{},
 		&model.RepoSonarQube{},
+		&model.Issue{},
 	)
 	if err != nil {
 		log.Fatalf("❌ 数据库表结构迁移失败: %v", err)

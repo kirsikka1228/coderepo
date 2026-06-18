@@ -15,6 +15,7 @@ import (
 	"gitua/internal/repository"
 
 	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"gorm.io/gorm"
@@ -420,6 +421,31 @@ func (s *RepoService) ListRepositories(ctx context.Context, userID uint) ([]mode
 		repos = append(repos, memberRepos...)
 	}
 	return repos, nil
+}
+
+// ForkRepository creates a copy of a repository for the given user
+func (s *RepoService) ForkRepository(ctx context.Context, sourceRepoID, targetUserID uint, newName string) (*model.Repository, error) {
+	var src model.Repository
+	if err := s.DB.WithContext(ctx).First(&src, sourceRepoID).Error; err != nil {
+		return nil, fmt.Errorf("source repository not found")
+	}
+	// Create new repo via CreateRepository
+	req := CreateRepoReq{Name: newName, Description: "Forked from " + src.Name, OwnerID: targetUserID}
+	newRepo, err := s.CreateRepository(ctx, req)
+	if err != nil { return nil, err }
+
+	// Copy files from source
+	srcPath := s.PathResolver.ResolveDiskPath(src.OwnerID, src.Name)
+	dstPath := s.PathResolver.ResolveDiskPath(targetUserID, newName)
+	// Use go-git to fetch from source
+	srcObj, _ := gogit.PlainOpen(srcPath)
+	dstObj, _ := gogit.PlainOpen(dstPath)
+	if srcObj != nil && dstObj != nil {
+		if remote, err := dstObj.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{srcPath}}); err == nil {
+			remote.Fetch(&gogit.FetchOptions{RefSpecs: []config.RefSpec{"+refs/heads/*:refs/heads/*"}})
+		}
+	}
+	return newRepo, nil
 }
 
 // GetRepoByOwnerName resolves a repository by its owner nickname and repo name

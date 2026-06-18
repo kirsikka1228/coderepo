@@ -36,6 +36,7 @@ type RepoServiceInterface interface {
 	UnstarRepo(ctx context.Context, userID, repoID uint) error
 	UpsertSonarQubeConfig(ctx context.Context, repoID uint, baseURL, projectKey, authToken string) error
 	GetSonarQubeConfig(ctx context.Context, repoID uint) (*model.RepoSonarQube, error)
+	ForkRepository(ctx context.Context, sourceRepoID, targetUserID uint, newName string) (*model.Repository, error)
 }
 
 type RepoHandler struct {
@@ -291,4 +292,16 @@ func (h *RepoHandler) CommitFileHandler(c *gin.Context) {
 		return
 	}
 	response.Success(c, "file committed")
+}
+
+// ForkRepoHandler handles POST /:id/fork
+func (h *RepoHandler) ForkRepoHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	var req struct{ Name string `json:"name"` }
+	c.ShouldBindJSON(&req)
+	if req.Name == "" { response.Fail(c, 400, "name required"); return }
+	repo, err := h.repoService.ForkRepository(c.Request.Context(), uint(repoID), userID, req.Name)
+	if err != nil { response.Fail(c, 500, err.Error()); return }
+	response.Success(c, repo)
 }

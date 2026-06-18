@@ -12,12 +12,13 @@ import (
 type RouterConfig struct {
 	AuthSvc    service.AuthService
 	FileSvc    service.FileService
-	RepoSvc    RepoServiceInterface    // 对齐 repo.go 接口
-	MemberSvc  MemberServiceInterface  // 对齐 member.go 接口
-	MRSvc      MRServiceInterface      // 对齐 mr.go 接口
-	ReleaseSvc ReleaseServiceInterface // 对齐 automation.go 接口
-	WebhookSvc WebhookServiceInterface // 对齐 automation.go 接口
-	SSHKeySvc  SSHKeyServiceInterface  // 对齐 ssh_key.go 接口
+	RepoSvc    RepoServiceInterface
+	MemberSvc  MemberServiceInterface
+	MRSvc      MRServiceInterface
+	ReleaseSvc ReleaseServiceInterface
+	WebhookSvc WebhookServiceInterface
+	SSHKeySvc  SSHKeyServiceInterface
+	IssueSvc   *service.IssueService
 }
 
 // SetupRouter 统一装配生命周期与中间件网络
@@ -33,12 +34,13 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 	mrHandler := NewMRHandler(cfg.MRSvc)
 	autoHandler := NewAutomationHandler(cfg.ReleaseSvc, cfg.WebhookSvc)
 	sshKeyHandler := NewSSHKeyHandler(cfg.SSHKeySvc)
+	issueHandler := NewIssueHandler(cfg.IssueSvc)
 
 	v1 := r.Group("/api/v1")
 	{
 		// 🔓 A. 开放接口：登录与注册
 		authGroup := v1.Group("/auth")
-		authGroup.Use(middleware.RateLimit(5, 1*time.Minute))
+		authGroup.Use(middleware.RateLimit(30, 1*time.Minute))
 		{
 			authGroup.POST("/register", authHandler.RegisterHandler)
 			authGroup.POST("/login", authHandler.LoginHandler)
@@ -83,6 +85,11 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		repoGroup.PUT("/:id/mrs/:mr_id/close", middleware.RequireRepoRole("developer"), mrHandler.CloseMRHandler)
 		repoGroup.DELETE("/:id/mrs/:mr_id", middleware.RequireRepoRole("maintainer"), mrHandler.DeleteMRHandler)
 
+		// Issues
+		repoGroup.POST("/:id/issues", middleware.RequireRepoRole("reporter"), issueHandler.CreateIssue)
+		repoGroup.GET("/:id/issues", middleware.RequireRepoRole("reporter"), issueHandler.ListIssues)
+	repoGroup.PUT("/:id/issues/:issue_id/close", middleware.RequireRepoRole("developer"), issueHandler.CloseIssue)
+
 			// 大文件断点续传相关（对齐 file.go 真实方法名：UploadChunk 没有 Handler 后缀，且移除了不存在的 tree/blob 路由）
 			repoGroup.GET("/:id/tree", middleware.RequireRepoRole("reporter"), repoHandler.GetFileTreeHandler)
 		
@@ -97,6 +104,7 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 			repoGroup.PUT("/:id/default-branch", middleware.RequireRepoRole("maintainer"), repoHandler.SetDefaultBranchHandler)
 			repoGroup.POST("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.StarRepoHandler)
 			repoGroup.DELETE("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.UnstarRepoHandler)
+			repoGroup.POST("/:id/fork", middleware.RequireRepoRole("reporter"), repoHandler.ForkRepoHandler)
 
 		// Web IDE commit
 		repoGroup.POST("/:id/commit", middleware.RequireRepoRole("developer"), repoHandler.CommitFileHandler)

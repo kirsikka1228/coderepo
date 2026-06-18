@@ -1,9 +1,10 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { repoAPI, mrAPI } from '../api'
+import { repoAPI, mrAPI, issueAPI } from '../api'
 import { useToastStore } from '../stores/toast'
-import { GitBranch, Folder, File, GitCommit, GitPullRequest, Plus, FolderOpen, Settings, Trash2, Star, RefreshCw, Tag } from 'lucide-vue-next'
+import { GitBranch, Folder, File, GitCommit, GitPullRequest, Plus, FolderOpen, Settings, Trash2, Star, Tag, AlertCircle, GitFork } from 'lucide-vue-next'
+import { marked } from 'marked'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,7 +14,7 @@ const repoName = computed(() => route.params.repo)
 const repoId = ref(null); const branch = ref('main'); const branches = ref([])
 const files = ref([]); const commits = ref([]); const mrs = ref([])
 const loading = ref(true); const currentPath = ref('')
-const tabs = ['文件', '提交', '合并请求', '发布']
+const tabs = ['文件', '提交', '合并请求', '议题', '发布']
 const activeTab = ref('文件')
 const showNewMR = ref(false)
 const mrForm = ref({ title: '', description: '', source_branch: '', target_branch: '' })
@@ -24,6 +25,12 @@ const newBranch = ref(''); const newBranchFrom = ref('')
 const members = ref([])
 const releases = ref([])
 const starred = ref(false)
+const inviteUserId = ref('')
+const inviteRole = ref('developer')
+const issues = ref([])
+const readmeHtml = ref('')
+const showNewIssue = ref(false)
+const issueForm = ref({ title: '', description: '' })
 
 async function resolveRepo() {
   try {
@@ -77,9 +84,44 @@ async function fetchMembers() {
   try { const { data } = await repoAPI.getMembers(repoId.value); members.value = data.data || [] }
   catch {}
 }
+async function inviteMember() {
+  if (!inviteUserId.value) { toast.error('请输入用户 ID'); return }
+  try {
+    await repoAPI.addMember(repoId.value, { user_id: parseInt(inviteUserId.value), role: inviteRole.value })
+    inviteUserId.value = ''; toast.success('成员添加成功'); fetchMembers()
+  } catch (e) { toast.error(e.response?.data?.msg || '添加失败') }
+}
+async function removeMember(uid) {
+  if (!confirm('确定移除该成员？')) return
+  try { await repoAPI.removeMember(repoId.value, uid); toast.success('已移除'); fetchMembers() }
+  catch { toast.error('移除失败') }
+}
 
+async function fetchIssues() {
+  if (!repoId.value) return; loading.value = true
+  try { const { data } = await issueAPI.list(repoId.value, { page: 1, page_size: 20 }); issues.value = data.data || [] }
+  catch {} finally { loading.value = false }
+}
+async function fetchReadme() {
+  if (!repoId.value) return
+  try {
+    const blob = await repoAPI.getBlob(repoId.value, { branch: branch.value, path: 'README.md' })
+    if (typeof blob.data === 'string' && blob.data) readmeHtml.value = marked.parse(blob.data)
+  } catch { readmeHtml.value = '' }
+}
+async function createIssue() {
+  if (!issueForm.value.title) { toast.error('请填写标题'); return }
+  try {
+    await issueAPI.create(repoId.value, { title: issueForm.value.title, description: issueForm.value.description })
+    showNewIssue.value = false; issueForm.value = { title: '', description: '' }
+    toast.success('议题创建成功'); fetchIssues()
+  } catch (e) { toast.error(e.response?.data?.msg || '创建失败') }
+}
 function loadTab() {
-  activeTab.value === '文件' ? fetchTree() : activeTab.value === '提交' ? fetchCommits() : activeTab.value === '合并请求' ? fetchMRs() : fetchReleases()
+  activeTab.value === '文件' ? (fetchTree(), fetchReadme()) :
+  activeTab.value === '提交' ? fetchCommits() :
+  activeTab.value === '合并请求' ? fetchMRs() :
+  activeTab.value === '议题' ? fetchIssues() : fetchReleases()
 }
 function switchTab(t) { activeTab.value = t; loadTab() }
 function goToFile(f) {
@@ -123,6 +165,18 @@ async function toggleStar() {
     else { await repoAPI.star(repoId.value); starred.value = true; toast.success('已收藏') }
   } catch {}
 }
+function copyCloneUrl() {
+  const url = `${owner.value}/${repoName.value}.git`
+  navigator.clipboard?.writeText(url).then(() => toast.info('已复制克隆地址')).catch(() => toast.info(url))
+}
+async function forkRepo() {
+  const name = prompt('Fork 后的仓库名:', repoName.value + '-fork')
+  if (!name) return
+  try {
+    await repoAPI.fork(repoId.value, name)
+    toast.success('Fork 成功！刷新页面查看')
+  } catch (e) { toast.error('Fork 失败') }
+}
 
 watch(branch, () => { currentPath.value = ''; loadTab() })
 
@@ -133,15 +187,18 @@ watch([() => route.params.owner, () => route.params.repo], async () => {
   files.value = []
   commits.value = []
   mrs.value = []
+  issues.value = []
+  releases.value = []
   currentPath.value = ''
+  readmeHtml.value = ''
   await resolveRepo()
-  if (repoId.value) { await fetchBranches(); fetchTree() }
+  if (repoId.value) { await fetchBranches(); fetchTree(); fetchReadme(); fetchMembers() }
   else { loading.value = false }
 })
 
 onMounted(async () => {
   await resolveRepo()
-  if (repoId.value) { await fetchBranches(); fetchTree() }
+  if (repoId.value) { await fetchBranches(); fetchTree(); fetchReadme(); fetchMembers() }
   else { loading.value = false }
 })
 </script>
@@ -152,9 +209,16 @@ onMounted(async () => {
           <Folder class="w-4 h-4" />
           <span class="text-gh-text font-semibold">{{ repoName }}</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1 text-xs text-gh-muted bg-gh-bg border border-gh-border rounded-gh px-3 py-1.5 font-mono">
+            <span class="text-gh-muted select-none">$</span> git clone {{ owner }}/{{ repoName }}.git
+            <button @click="copyCloneUrl" class="ml-2 text-gh-accent hover:text-gh-accent-hover text-xs" title="复制">复制</button>
+          </div>
           <button @click="toggleStar" :class="['flex items-center gap-1 text-xs px-2 py-1 rounded-gh border transition-colors', starred ? 'bg-gh-warning/10 border-gh-warning text-gh-warning' : 'border-gh-border text-gh-muted hover:text-gh-text']">
             <Star class="w-3.5 h-3.5" :fill="starred ? 'currentColor' : 'none'" /> {{ starred ? '已收藏' : '收藏' }}
+          </button>
+          <button @click="forkRepo" class="flex items-center gap-1 text-xs px-2 py-1 rounded-gh border border-gh-border text-gh-muted hover:text-gh-text transition-colors">
+            <GitFork class="w-3.5 h-3.5" /> Fork
           </button>
           <button @click="showSettings = true" class="flex items-center gap-1 text-xs px-2 py-1 rounded-gh border border-gh-border text-gh-muted hover:text-gh-text transition-colors">
             <Settings class="w-3.5 h-3.5" /> 设置
@@ -164,6 +228,11 @@ onMounted(async () => {
       <div class="border-b border-gh-border bg-gh-surface px-8">
         <div class="flex items-center gap-1">
           <button v-for="t in tabs" :key="t" @click="switchTab(t)" :class="['px-3 py-2 text-sm border-b-2 transition-colors -mb-px', activeTab===t ? 'border-gh-accent text-gh-text font-medium' : 'border-transparent text-gh-muted hover:text-gh-text']">{{ t }}</button>
+          <span class="ml-auto text-xs text-gh-muted flex items-center gap-4 pr-2">
+            <span><b class="text-gh-text">{{ commits.length || '-' }}</b> 提交</span>
+            <span><b class="text-gh-text">{{ branches.length || '-' }}</b> 分支</span>
+            <span v-if="members.length"><b class="text-gh-text">{{ members.length }}</b> 成员</span>
+          </span>
         </div>
       </div>
       <div class="max-w-5xl mx-auto px-8 py-4">
@@ -193,6 +262,8 @@ onMounted(async () => {
               <span class="text-xs text-gh-muted text-right truncate font-mono">{{ f.path || '-' }}</span>
             </div>
           </div>
+          <!-- README 渲染 -->
+          <div v-if="readmeHtml && !loading" class="mt-6 border border-gh-border rounded-gh bg-gh-surface p-6 prose prose-sm max-w-none" v-html="readmeHtml"></div>
         </div>
 
         <!-- 提交 -->
@@ -235,6 +306,31 @@ onMounted(async () => {
           </div>
         </div>
 
+        <!-- 议题 -->
+        <div v-else-if="activeTab==='议题'">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-medium text-gh-text">议题</h3>
+            <button @click="showNewIssue = true" class="flex items-center gap-1.5 px-3 py-1.5 bg-gh-success text-white text-sm rounded-gh hover:opacity-90 transition-opacity"><Plus class="w-4 h-4" /> 新建议题</button>
+          </div>
+          <div v-if="issues.length===0 && !loading" class="text-center py-16"><AlertCircle class="w-12 h-12 text-gh-muted mx-auto mb-3 opacity-30" /><p class="text-gh-muted text-lg">暂无议题</p><button @click="showNewIssue = true" class="mt-3 px-4 py-2 bg-gh-accent text-white rounded-gh text-sm hover:bg-gh-accent-hover">创建一个</button></div>
+          <div v-else class="space-y-3">
+            <div v-for="iss in issues" :key="iss.id" class="bg-gh-surface border border-gh-border rounded-gh p-4 hover:border-gh-accent/30 transition-colors">
+              <div class="flex items-start gap-3">
+                <AlertCircle class="w-5 h-5 mt-0.5 shrink-0" :class="iss.status==='open'?'text-gh-success':'text-gh-muted'" />
+                <div class="flex-1">
+                  <h4 class="font-semibold text-gh-text">{{ iss.title }}</h4>
+                  <p v-if="iss.description" class="text-sm text-gh-muted mt-1 line-clamp-2">{{ iss.description }}</p>
+                  <div class="flex items-center gap-3 mt-2 text-xs text-gh-muted">
+                    <span>#{{ iss.id }}</span>
+                    <span :class="iss.status==='open'?'text-gh-success':'text-gh-muted'">{{ iss.status==='open'?'开放':'已关闭' }}</span>
+                    <span>{{ iss.created_at?.slice(0,10) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 发布 -->
         <div v-else-if="activeTab==='发布'">
           <div v-if="releases.length===0 && !loading" class="text-center py-16"><Tag class="w-12 h-12 text-gh-muted mx-auto mb-3 opacity-30" /><p class="text-gh-muted text-lg">暂无发布</p></div>
@@ -259,6 +355,16 @@ onMounted(async () => {
           <div><label class="block text-sm font-medium text-gh-text mb-1">目标分支 <span class="text-gh-danger">*</span></label><select v-model="mrForm.target_branch" required class="w-full px-3 py-2 border border-gh-border rounded-gh text-sm bg-gh-surface"><option value="" disabled>选择分支</option><option v-for="b in branches" :key="b" :value="b">{{ b }}</option></select></div>
         </div>
         <div class="flex gap-2 justify-end"><button type="button" @click="showNewMR = false" class="px-4 py-2 text-sm text-gh-muted hover:text-gh-text">取消</button><button type="submit" class="px-4 py-2 bg-gh-accent text-white rounded-gh text-sm font-medium hover:bg-gh-accent-hover">创建 MR</button></div>
+      </form>
+    </div></div></Teleport>
+
+    <!-- 新建议题弹窗 -->
+    <Teleport to="body"><div v-if="showNewIssue" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center" @click.self="showNewIssue = false"><div class="bg-gh-surface rounded-xl shadow-xl p-6 w-full max-w-lg mx-4">
+      <h2 class="text-lg font-semibold text-gh-text mb-4">新建议题</h2>
+      <form @submit.prevent="createIssue" class="space-y-4">
+        <div><label class="block text-sm font-medium text-gh-text mb-1">标题 <span class="text-gh-danger">*</span></label><input v-model="issueForm.title" required class="w-full px-3 py-2 border border-gh-border rounded-gh text-sm focus:outline-none focus:ring-2 focus:ring-gh-accent/30" placeholder="简要描述问题或建议" /></div>
+        <div><label class="block text-sm font-medium text-gh-text mb-1">描述</label><textarea v-model="issueForm.description" rows="4" class="w-full px-3 py-2 border border-gh-border rounded-gh text-sm focus:outline-none focus:ring-2 focus:ring-gh-accent/30 resize-none" placeholder="详细描述..."></textarea></div>
+        <div class="flex gap-2 justify-end"><button type="button" @click="showNewIssue = false" class="px-4 py-2 text-sm text-gh-muted hover:text-gh-text">取消</button><button type="submit" class="px-4 py-2 bg-gh-success text-white rounded-gh text-sm font-medium hover:opacity-90">提交</button></div>
       </form>
     </div></div></Teleport>
 
@@ -296,9 +402,21 @@ onMounted(async () => {
 
       <!-- 成员管理 -->
       <div v-else-if="settingsTab==='members'" class="space-y-3">
+        <!-- Invite form -->
+        <div class="flex gap-2">
+          <input v-model="inviteUserId" placeholder="用户ID" type="number" class="w-24 px-3 py-2 border border-gh-border rounded-gh text-sm" />
+          <select v-model="inviteRole" class="w-28 px-2 py-2 border border-gh-border rounded-gh text-sm bg-gh-surface">
+            <option value="developer">Developer</option>
+            <option value="maintainer">Maintainer</option>
+            <option value="reporter">Reporter</option>
+          </select>
+          <button @click="inviteMember" class="px-3 py-2 bg-gh-accent text-white rounded-gh text-sm hover:bg-gh-accent-hover">邀请</button>
+        </div>
+        <!-- Members list -->
         <div class="border border-gh-border rounded-gh divide-y divide-gh-border">
           <div v-for="m in members" :key="m.id" class="flex items-center justify-between px-3 py-2 text-sm">
-            <div class="flex items-center gap-2"><span class="font-medium text-gh-text">{{ m.user?.nickname || m.user_id }}</span><span class="text-xs text-gh-muted bg-gh-bg px-1.5 py-0.5 rounded">{{ m.role }}</span></div>
+            <div class="flex items-center gap-2"><span class="font-medium text-gh-text">{{ m.user?.nickname || '用户#'+m.user_id }}</span><span class="text-xs text-gh-muted bg-gh-bg px-1.5 py-0.5 rounded">{{ m.role }}</span></div>
+            <button @click="removeMember(m.user_id)" class="text-gh-danger hover:bg-red-50 rounded-gh px-2 py-1 text-xs">移除</button>
           </div>
           <div v-if="members.length===0" class="px-3 py-4 text-center text-gh-muted text-sm">暂无成员</div>
         </div>
