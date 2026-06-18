@@ -19,12 +19,20 @@ type RouterConfig struct {
 	WebhookSvc WebhookServiceInterface
 	SSHKeySvc  SSHKeyServiceInterface
 	IssueSvc   *service.IssueService
+	GitHandler *GitHTTPHandler // Git Smart HTTP 协议处理器
 }
 
 // SetupRouter 统一装配生命周期与中间件网络
 func SetupRouter(cfg RouterConfig) *gin.Engine {
 	gin.SetMode(gin.DebugMode)
 	r := gin.Default()
+
+	// 🔗 Git HTTP Smart Protocol —— 注册在根层级，不在 /api/v1 下
+	if cfg.GitHandler != nil {
+		r.GET("/:owner/:repo/info/refs", cfg.GitHandler.GetInfoRefs)
+		r.POST("/:owner/:repo/git-upload-pack", cfg.GitHandler.PostUploadPack)
+		r.POST("/:owner/:repo/git-receive-pack", cfg.GitHandler.PostReceivePack)
+	}
 
 	// 通过构造器显式注入，杜绝 nil 隐患
 	authHandler := &AuthHandler{authService: cfg.AuthSvc}

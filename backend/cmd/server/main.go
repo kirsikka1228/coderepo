@@ -65,8 +65,9 @@ func main() {
 		ReleaseSvc: service.NewReleaseService(dbStore, pathResolver), // 指针类型实现接口
 		WebhookSvc: service.NewWebhookService(dbStore), // 指针类型实现接口
 		SSHKeySvc:  service.NewSSHKeyService(dbStore),
-		IssueSvc:   service.NewIssueService(dbStore),
-	}
+	IssueSvc:   service.NewIssueService(dbStore),
+	GitHandler: api.NewGitHTTPHandler(db, pathResolver),
+}
 
 	// 5. 注入路由引擎
 	router := api.SetupRouter(routerConfig)

@@ -71,8 +71,11 @@ services:
       minio:
         condition: service_started
     restart: always
+    volumes:
+      - repos_data:/app/data/repos
 
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  repos_data:

@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"log"
+	"os"
 	"fmt"
 	"path/filepath"
 
@@ -18,6 +20,10 @@ func NewRepoPathResolver() *RepoPathResolver {
 	base := cfg.BasePath
 	if base == "" {
 		base = "./data/repos"
+	}
+	// 确保仓库基目录存在（Docker volume 首次挂载时为空）
+	if err := os.MkdirAll(base, 0755); err != nil {
+		log.Printf("[path-resolver] 创建仓库基目录失败: %v", err)
 	}
 	return &RepoPathResolver{BasePath: base}
 }

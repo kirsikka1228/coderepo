@@ -49,6 +49,23 @@ func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (
 		return nil, fmt.Errorf("%w: 您旗下已存在同名的代码仓库", perrors.ErrConflict)
 	}
 
+	// 检查是否存在软删除的同名仓库，有则恢复
+	var deleted model.Repository
+	if err := s.DB.WithContext(ctx).Unscoped().Where("owner_id = ? AND name = ? AND deleted_at IS NOT NULL", req.OwnerID, req.Name).First(&deleted).Error; err == nil {
+		s.DB.WithContext(ctx).Unscoped().Model(&deleted).Update("deleted_at", nil)
+		// 确保磁盘目录存在，并设置 push 配置
+		if _, err := os.Stat(repoDiskPath); os.IsNotExist(err) {
+			gogit.PlainInit(repoDiskPath, false)
+		}
+		if repoObj, err := gogit.PlainOpen(repoDiskPath); err == nil {
+			if cfg, err := repoObj.Config(); err == nil {
+				cfg.Raw.Section("receive").AddOption("denyCurrentBranch", "ignore")
+				repoObj.SetConfig(cfg)
+			}
+		}
+		return &deleted, nil
+	}
+
 	var newRepo model.Repository
 	txErr := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		newRepo = model.Repository{
@@ -74,18 +91,25 @@ func (s *RepoService) CreateRepository(ctx context.Context, req CreateRepoReq) (
 
 		_, err = gogit.PlainInit(repoDiskPath, false)
 		if err != nil {
-			return fmt.Errorf("磁盘物理仓库初始化失败: %v", err)
+			return fmt.Errorf("???????????: %v", err)
 		}
 
-		// 创建初始 README 提交
-		repoObj, _ := gogit.PlainOpen(repoDiskPath)
-		if wt, err := repoObj.Worktree(); err == nil {
-			readmePath := filepath.Join(repoDiskPath, "README.md")
-			os.WriteFile(readmePath, []byte("# "+req.Name+"\n\n"+req.Description+"\n"), 0644)
-			wt.Add("README.md")
-			wt.Commit("chore: 初始化仓库", &gogit.CommitOptions{
-				Author: &object.Signature{Name: "gitua", Email: "gitua@localhost", When: time.Now()},
-			})
+		// ??????? push ?? + ???? README
+		if repoObj, err := gogit.PlainOpen(repoDiskPath); err == nil {
+			// ?????????????????????
+			if cfg, err := repoObj.Config(); err == nil {
+				cfg.Raw.Section("receive").AddOption("denyCurrentBranch", "ignore")
+				repoObj.SetConfig(cfg)
+			}
+			// ???? README ??
+			if wt, err := repoObj.Worktree(); err == nil {
+				readmePath := filepath.Join(repoDiskPath, "README.md")
+				os.WriteFile(readmePath, []byte("# "+req.Name+"\n\n"+req.Description+"\n"), 0644)
+				wt.Add("README.md")
+				wt.Commit("chore: ?????", &gogit.CommitOptions{
+					Author: &object.Signature{Name: "gitua", Email: "gitua@localhost", When: time.Now()},
+				})
+			}
 		}
 
 		return nil

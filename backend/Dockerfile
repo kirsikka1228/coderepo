@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o gitua-server ./cm
 FROM alpine:latest
 
 # 安装基础的证书（如果后续有 https 请求或外呼 webhook 需要）
-RUN apk --no-cache add ca-certificates tzdata
+RUN apk --no-cache add ca-certificates tzdata git
 
 WORKDIR /app
 
