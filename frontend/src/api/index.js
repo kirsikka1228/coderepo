@@ -29,6 +29,7 @@ export const repoAPI = {
   getDiff: (id, p) => api.get('/repositories/' + id + '/diff', { params: p }),
   getTree: (id, p) => api.get('/repositories/' + id + '/tree', { params: p }),
   getBlob: (id, p) => api.get('/repositories/' + id + '/blob', { params: p, responseType: 'text' }),
+  commitFile: (id, d) => api.post('/repositories/' + id + '/commit', d),
   update: (id, d) => api.put('/repositories/' + id, d),
   delete: id => api.delete('/repositories/' + id),
   restore: id => api.post('/repositories/' + id + '/restore'),
