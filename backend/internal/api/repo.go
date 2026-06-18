@@ -34,9 +34,11 @@ type RepoServiceInterface interface {
 	GetDefaultBranch(ctx context.Context, repoID uint) (string, error)
 	StarRepo(ctx context.Context, userID, repoID uint) error
 	UnstarRepo(ctx context.Context, userID, repoID uint) error
+	ListStarredRepos(ctx context.Context, userID uint) ([]model.Repository, error)
 	UpsertSonarQubeConfig(ctx context.Context, repoID uint, baseURL, projectKey, authToken string) error
 	GetSonarQubeConfig(ctx context.Context, repoID uint) (*model.RepoSonarQube, error)
 	ForkRepository(ctx context.Context, sourceRepoID, targetUserID uint, newName string) (*model.Repository, error)
+	IsStarred(ctx context.Context, userID, repoID uint) (bool, error)
 }
 
 type RepoHandler struct {
@@ -183,6 +185,12 @@ func (h *RepoHandler) RestoreRepoHandler(c *gin.Context) {
 // ListRepositoriesHandler lists all repositories accessible to the current user
 func (h *RepoHandler) ListRepositoriesHandler(c *gin.Context) {
 	userID := c.MustGet("current_user_id").(uint)
+	if c.Query("starred") == "true" {
+		repos, err := h.repoService.ListStarredRepos(c.Request.Context(), userID)
+		if err != nil { response.Fail(c, http.StatusInternalServerError, err.Error()); return }
+		response.Success(c, repos)
+		return
+	}
 	repos, err := h.repoService.ListRepositories(c.Request.Context(), userID)
 	if err != nil {
 		response.Fail(c, http.StatusInternalServerError, err.Error())
@@ -304,4 +312,12 @@ func (h *RepoHandler) ForkRepoHandler(c *gin.Context) {
 	repo, err := h.repoService.ForkRepository(c.Request.Context(), uint(repoID), userID, req.Name)
 	if err != nil { response.Fail(c, 500, err.Error()); return }
 	response.Success(c, repo)
+}
+
+// CheckStarHandler handles GET /:id/star
+func (h *RepoHandler) CheckStarHandler(c *gin.Context) {
+	repoID, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	userID := c.MustGet("current_user_id").(uint)
+	starred, _ := h.repoService.IsStarred(c.Request.Context(), userID, uint(repoID))
+	response.Success(c, gin.H{"starred": starred})
 }

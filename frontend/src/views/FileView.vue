@@ -11,15 +11,20 @@ const repoName = computed(() => route.params.repo)
 const filePath = computed(() => Array.isArray(route.params.pathMatch) ? route.params.pathMatch.join('/') : route.params.pathMatch)
 const branch = computed(() => route.query.branch || 'main')
 const code = ref(''); const loading = ref(true); const repoId = ref(null)
-const language = computed(() => { const e = (filePath||'').split('.').pop()?.toLowerCase(); const m = { go:'go',js:'javascript',ts:'typescript',vue:'vue',py:'python',rs:'rust',java:'java',c:'c',cpp:'cpp',css:'css',html:'html',json:'json',md:'markdown',yml:'yaml',yaml:'yaml',xml:'xml',sql:'sql',sh:'bash',toml:'toml' }; return m[e]||'' })
+const language = computed(() => { const e = (filePath.value || '').split('.').pop()?.toLowerCase(); const m = { go:'go',js:'javascript',ts:'typescript',vue:'vue',py:'python',rs:'rust',java:'java',c:'c',cpp:'cpp',css:'css',html:'html',json:'json',md:'markdown',yml:'yaml',yaml:'yaml',xml:'xml',sql:'sql',sh:'bash',toml:'toml' }; return m[e]||'' })
 const lines = computed(() => code.value.split('\n'))
 const goKws = new Set(['package','import','func','type','struct','interface','var','const','return','if','else','for','range','switch','case','default','go','defer','chan','map','string','int','bool','error','nil','true','false','make','new','append'])
+const jsKws = new Set(['function','const','let','var','return','if','else','for','while','switch','case','break','continue','new','class','extends','import','export','default','async','await','try','catch','throw','typeof','instanceof','this','super','null','undefined','true','false','console','document','window','require','module'])
+const pyKws = new Set(['def','class','import','from','return','if','elif','else','for','while','break','continue','try','except','finally','with','as','pass','yield','lambda','None','True','False','and','or','not','in','is','print','self'])
+const langMap = { go: goKws, js: jsKws, javascript: jsKws, ts: jsKws, typescript: jsKws, py: pyKws, python: pyKws, vue: jsKws }
 
 function hl(line) {
   let h = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+  const kws = langMap[language.value] || goKws
   return h.split(/(\s+|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\(|\)|\{|\}|\[|\]|\.|,|:|;)/).map(w => {
-    if (goKws.has(w)) return '<span class="text-gh-accent font-medium">'+w+'</span>'
+    if (kws.has(w)) return '<span class="text-gh-accent font-medium">'+w+'</span>'
     if (/^["'`]/.test(w)||/^\/\//.test(w)) return '<span class="text-gh-success">'+w+'</span>'
+    if (/^#/.test(w)) return '<span class="text-gh-muted">'+w+'</span>'
     return w
   }).join('')
 }

@@ -102,8 +102,9 @@ func SetupRouter(cfg RouterConfig) *gin.Engine {
 		repoGroup.PUT("/:id", middleware.RequireRepoRole("owner"), repoHandler.UpdateRepoHandler)
 			repoGroup.GET("/:id/default-branch", middleware.RequireRepoRole("reporter"), repoHandler.GetDefaultBranchHandler)
 			repoGroup.PUT("/:id/default-branch", middleware.RequireRepoRole("maintainer"), repoHandler.SetDefaultBranchHandler)
-			repoGroup.POST("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.StarRepoHandler)
-			repoGroup.DELETE("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.UnstarRepoHandler)
+		repoGroup.POST("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.StarRepoHandler)
+		repoGroup.DELETE("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.UnstarRepoHandler)
+		repoGroup.GET("/:id/star", middleware.RequireRepoRole("reporter"), repoHandler.CheckStarHandler)
 			repoGroup.POST("/:id/fork", middleware.RequireRepoRole("reporter"), repoHandler.ForkRepoHandler)
 
 		// Web IDE commit

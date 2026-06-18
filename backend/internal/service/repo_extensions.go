@@ -144,6 +144,12 @@ func (s *RepoService) ListStarredRepos(ctx context.Context, userID uint) ([]mode
 	s.DB.WithContext(ctx).Model(&model.Star{}).Where("user_id = ?", userID).Pluck("repository_id", &repoIDs)
 	if len(repoIDs) == 0 { return []model.Repository{}, nil }
 	var repos []model.Repository
-	s.DB.WithContext(ctx).Where("id IN ?", repoIDs).Find(&repos)
+	s.DB.WithContext(ctx).Preload("User").Where("id IN ?", repoIDs).Find(&repos)
 	return repos, nil
+}
+
+func (s *RepoService) IsStarred(ctx context.Context, userID, repoID uint) (bool, error) {
+	var count int64
+	s.DB.WithContext(ctx).Model(&model.Star{}).Where("user_id = ? AND repository_id = ?", userID, repoID).Count(&count)
+	return count > 0, nil
 }
